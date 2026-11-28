@@ -589,6 +589,7 @@ describe("system contract table rows", () => {
 
     expect(result).toEqual({
       rows: [{ current_epoch_index: 7 }, { is_paused: true }],
+      raw_rows: [],
       more: true,
       next_key: "8",
       ram_payers: ["alice", "bob"]
@@ -651,7 +652,7 @@ describe("system contract table rows", () => {
       nextKey: String(Name.from(UInt64.from(45)))
     }
   ])(
-    "keeps undecoded rows, and the page cursor, of a mixed $format page",
+    "returns the undecoded rows of a mixed $format page in raw_rows, in page order, with the page cursor",
     async ({ format, wrap, cursor, nextKey }) => {
       const complete = epochLogWireRow(41, 1),
         incomplete = epochLogWireRow(43, 0),
@@ -669,10 +670,9 @@ describe("system contract table rows", () => {
 
       expect(page.rows).toEqual([
         { ...complete, batch_history_complete: true },
-        UndecodedEpochLogValue,
-        { ...incomplete, batch_history_complete: false },
-        ""
+        { ...incomplete, batch_history_complete: false }
       ])
+      expect(page.raw_rows).toEqual([UndecodedEpochLogValue, ""])
       expect(page.more).toBe(true)
       expect(String(page.next_key)).toBe(nextKey)
       expect(page.ram_payers.map(String)).toEqual(values.map(() => "sysio"))
@@ -680,7 +680,7 @@ describe("system contract table rows", () => {
     }
   )
 
-  test("returns a falsy first row as is, and null for an empty page", async () => {
+  test("returns null for an empty page and for a page with no decoded row", async () => {
     const undecoded = contracts.sysio.getSysioContract(
         SysioContractName.system,
         { client: createMockApi([""]) }
@@ -689,7 +689,7 @@ describe("system contract table rows", () => {
         client: createMockApi([])
       })
 
-    await expect(undecoded.tables.epochlog.first()).resolves.toBe("")
+    await expect(undecoded.tables.epochlog.first()).resolves.toBeNull()
     await expect(empty.tables.epochlog.first()).resolves.toBeNull()
   })
 })

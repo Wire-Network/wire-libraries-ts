@@ -51,7 +51,8 @@ export const descriptor: ContractDescriptor<
       name: CHAINS_TABLE,
       rowType: null,
       deserialize: row =>
-        normalizeSysioTableRow(SysioContractName.chains, CHAINS_TABLE, row)
+        normalizeSysioTableRow(SysioContractName.chains, CHAINS_TABLE, row),
+      structRows: true
     }
   }
 }

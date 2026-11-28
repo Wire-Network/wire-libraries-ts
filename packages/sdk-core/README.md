@@ -98,9 +98,10 @@ embedded-key representation.
 
 ## Read state and use domain clients
 
-`tables.<name>.query(options)` returns rows and pagination metadata; `first`
-returns the first matching row or `null`. Set the correct scope and key bounds,
-and follow pagination when reading a table rather than one exact key.
+`tables.<name>.query(options)` returns rows and pagination metadata, with any
+row the node could not ABI-decode in `raw_rows` as hex; `first` returns the
+first decoded row or `null`. Set the correct scope and key bounds, and follow
+pagination when reading a table rather than one exact key.
 
 | API under `contracts.sysio`                              | Purpose                                                    |
 | -------------------------------------------------------- | ---------------------------------------------------------- |

@@ -1,3 +1,5 @@
+import lodash from "lodash"
+
 import type { APIClient } from "../api/Client.js"
 import type { ABIDef } from "../chain/Abi.js"
 import { Action } from "../chain/Action.js"
@@ -10,6 +12,8 @@ import type {
   GetTableRowsResponse,
   TableIndexType
 } from "../api/v1/Types.js"
+
+const { identity } = lodash
 
 /** Contract action names that can be built from a typed action map. */
 export type ContractActionKey<TActions extends object> = Extract<
@@ -37,8 +41,13 @@ export interface ContractActionDescriptor<TData> {
   serialize: ContractActionSerializer<TData> | null
 }
 
-/** Runtime decoder that turns one ABI-decoded JSON table row into generated row data. */
-export type ContractTableDeserializer<TRow> = (row: unknown) => TRow
+/**
+ * Runtime decoder that turns one ABI-decoded JSON table row, typed `TWire` as
+ * the node's JSON encodes it, into generated row data.
+ */
+export type ContractTableDeserializer<TRow, TWire = unknown> = (
+  row: TWire
+) => TRow
 
 /** Runtime metadata for one contract table. */
 export interface ContractTableDescriptor<TRow> {
@@ -48,6 +57,13 @@ export interface ContractTableDescriptor<TRow> {
   rowType: TRow | null
   /** Optional decoder applied to every ABI-decoded row, such as converting ABI `bool` fields. */
   deserialize?: ContractTableDeserializer<TRow>
+  /**
+   * True when the table's ABI row type is a struct, so every row the node
+   * ABI-decodes is a JSON object and a hex string row is one it could not
+   * decode; reads return those rows in `raw_rows`. Absent or false, every row
+   * reaches `deserialize`, as a table whose decoded rows can be strings needs.
+   */
+  structRows?: boolean
 }
 
 /** Runtime metadata for a typed contract client. */
@@ -108,6 +124,22 @@ export type ContractTableRowsOptions<Index = TableIndexType | string> = Omit<
   `${ContractTableBoundField}`
 >
 
+/**
+ * One `get_table_rows` page read through a typed table reader. `rows` holds the
+ * decoded rows; `more`, `next_key` and `ram_payers` are the page's as returned,
+ * so `ram_payers` aligns with the page, not with `rows`, when it has `raw_rows`.
+ */
+export interface ContractTableRowsResponse<
+  Index,
+  TRow
+> extends GetTableRowsResponse<Index, TRow> {
+  /**
+   * Rows of a struct-row table that the node returned as the hex string of
+   * their bytes because it could not ABI-decode them, in page order.
+   */
+  raw_rows: string[]
+}
+
 /** Options for querying typed contract table scopes. */
 export type ContractTableScopesOptions = Omit<
   GetTableByScopeParams,
@@ -150,29 +182,38 @@ export function buildContractAction<TData>(
 }
 
 /**
- * Applies a table's JSON row decoder to one `get_table_rows` page. Only rows
- * the node ABI-decoded reach `deserialize`. A row the node returned as the hex
- * string of its bytes because ABI decoding failed, every row of a
- * `json: false` page, and the page's `more`, `next_key` and `ram_payers` are
- * kept as returned.
+ * Applies a table's JSON row decoder to one `get_table_rows` page. For a
+ * struct-row table, a hex string row is one the node could not ABI-decode: it
+ * goes to `raw_rows` and every other row reaches `deserialize`. For any other
+ * table, every row reaches `deserialize`. A `json: false` page keeps its hex
+ * rows in `rows`. The page's `more`, `next_key` and `ram_payers` are kept as
+ * returned.
  *
  * @param page - One page as `get_table_rows` returned it.
  * @param json - The request's `json` option; only `false` skips decoding.
  * @param deserialize - Decoder for one ABI-decoded JSON row.
- * @returns The page with each ABI-decoded row deserialized.
+ * @param structRows - True when the table's ABI row type is a struct.
+ * @returns The page with its decoded rows in `rows` and its undecoded rows in
+ *   `raw_rows`.
  */
-export function deserializeTableRows<Index, TRow>(
-  page: GetTableRowsResponse<Index, TRow>,
+export function deserializeTableRows<Index, TWire, TRow>(
+  page: GetTableRowsResponse<Index, TWire>,
   json: GetTableRowsParams<Index>["json"],
-  deserialize: ContractTableDeserializer<TRow>
-): GetTableRowsResponse<Index, TRow> {
+  deserialize: ContractTableDeserializer<TRow, TWire>,
+  structRows: boolean
+): ContractTableRowsResponse<Index, TRow> {
+  const isRawRow = (row: TWire): row is TWire & string =>
+    structRows && ChainAPI.isBinaryTableValue(row)
+
   return json === false
-    ? page
+    ? // The caller asked for every row as hex, so none is raw.
+      { ...page, rows: page.rows as unknown as TRow[], raw_rows: [] }
     : {
         ...page,
-        rows: page.rows.map(row =>
-          ChainAPI.isBinaryTableValue(row) ? row : deserialize(row)
-        )
+        rows: page.rows
+          .filter(row => !isRawRow(row))
+          .map(row => deserialize(row)),
+        raw_rows: page.rows.filter(isRawRow)
       }
 }
 
@@ -194,29 +235,28 @@ export class ContractTableClient<TRow> {
 
   /**
    * Reads rows from this table, returning the generated row type. The
-   * descriptor's `deserialize` decodes each row the node ABI-decoded; a row the
-   * node returned as hex, and every `json: false` row, is returned untouched.
+   * descriptor's `deserialize`, when set, decodes each row the node
+   * ABI-decoded. For a `structRows` table, a row the node returned as hex is
+   * returned in `raw_rows`. A `json: false` page keeps its hex rows in `rows`.
    */
   async rows<Index = TableIndexType | string>(
     options: ContractTableRowsOptions<Index> = {}
-  ): Promise<GetTableRowsResponse<Index, TRow>> {
-    const result = (await this.contractClient.client.v1.chain.get_table_rows({
+  ): Promise<ContractTableRowsResponse<Index, TRow>> {
+    const page = (await this.contractClient.client.v1.chain.get_table_rows({
         code: this.contractClient.contract,
         table: this.descriptor.name,
         scope: this.contractClient.contract,
         json: true,
         ...options
-      } as any)) as GetTableRowsResponse<Index, TRow>,
-      { deserialize } = this.descriptor
+      } as any)) as GetTableRowsResponse<Index, unknown>,
+      { deserialize = identity, structRows = false } = this.descriptor
 
-    return deserialize
-      ? deserializeTableRows(result, options.json, deserialize)
-      : result
+    return deserializeTableRows(page, options.json, deserialize, structRows)
   }
 
   /**
-   * Reads the first row from this table, or null when the page holds no row.
-   * The first row is returned as is, even when it is falsy.
+   * Reads the first decoded row from this table, or null when the page holds
+   * no decoded row. The first row is returned as is, even when it is falsy.
    */
   async first<Index = TableIndexType | string>(
     options: ContractTableRowsOptions<Index> = {}

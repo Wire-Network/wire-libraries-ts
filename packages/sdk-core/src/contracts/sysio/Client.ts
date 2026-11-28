@@ -21,6 +21,7 @@ import {
   type ContractBuildActionOptions,
   type ContractPermissionLevel,
   type ContractTableRowsOptions,
+  type ContractTableRowsResponse,
   type ContractTableScopesOptions
 } from "../Contract.js"
 import { getSysioActionCodec, type SysioActionCodec } from "./Codecs.js"
@@ -29,6 +30,9 @@ import { normalizeSysioTableRow } from "./TableRows.js"
 
 const GetSysioContractMember = "getSysioContract"
 const PromiseThenMember = "then"
+
+/** Every generated system-contract table's ABI row type is a struct. */
+const SysioTableStructRows = true
 
 enum SysioMemberKind {
   action = "action",
@@ -129,20 +133,20 @@ export interface SysioTableQuery<
    * Reads table rows with the complete chain table-query option surface.
    * JSON rows carry their declared types: ABI `bool` fields, which the node
    * encodes as `0`/`1`, are returned as booleans. A row the node could not
-   * ABI-decode is returned as the hex string of its bytes.
+   * ABI-decode is returned in `raw_rows` as the hex string of its bytes.
    */
   query<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
-  ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
+  ): Promise<ContractTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
 
   /** Alias matching the generic contract client's `rows` terminology. */
   rows<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
-  ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
+  ): Promise<ContractTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
 
   /**
-   * Reads the first matching table row, or null when the page holds no row.
-   * The first row is returned as is, even when it is falsy.
+   * Reads the first decoded table row, or null when the page holds no decoded
+   * row. The first row is returned as is, even when it is falsy.
    */
   first<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
@@ -295,8 +299,8 @@ function createActionInvoker<
 
 /**
  * Creates one lazy typed table query. Each row the node ABI-decoded is
- * normalized to its generated row type; a row the node returned as hex, and
- * every `json: false` row, is left untouched.
+ * normalized to its generated row type; a row the node returned as hex goes to
+ * `raw_rows`, and a `json: false` page keeps its hex rows in `rows`.
  */
 function createTableQuery<
   Name extends SysioContractName,
@@ -309,17 +313,22 @@ function createTableQuery<
 ): SysioTableQuery<Name, TableName> {
   const query = async <Index = TableIndexType | string>(
       options: ContractTableRowsOptions<Index> = {}
-    ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>> => {
-      const result = (await assertClient(client).v1.chain.get_table_rows({
+    ): Promise<
+      ContractTableRowsResponse<Index, SysioTableRow<Name, TableName>>
+    > => {
+      const page = (await assertClient(client).v1.chain.get_table_rows({
         code: account,
         table: tableName,
         scope: account,
         json: true,
         ...options
-      } as any)) as GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>
+      } as any)) as GetTableRowsResponse<Index, unknown>
 
-      return deserializeTableRows(result, options.json, row =>
-        normalizeSysioTableRow(name, tableName, row)
+      return deserializeTableRows(
+        page,
+        options.json,
+        row => normalizeSysioTableRow(name, tableName, row),
+        SysioTableStructRows
       )
     },
     first = async <Index = TableIndexType | string>(

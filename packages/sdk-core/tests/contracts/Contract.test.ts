@@ -1,4 +1,4 @@
-import { API, contracts, SysioContracts } from "@wireio/sdk-core"
+import { API, contracts, Name, SysioContracts } from "@wireio/sdk-core"
 
 interface ProposalContractActions {
   approve: SysioContracts.SysioMsigApproveAction
@@ -10,6 +10,10 @@ interface ProposalContractTables {
 
 interface FlagContractTables {
   flag: boolean
+}
+
+interface WordContractTables {
+  word: string
 }
 
 /** Minimal fixture for the standalone descriptor-backed contract client. */
@@ -27,8 +31,20 @@ const ProposalContractDescriptor: contracts.ContractDescriptor<
   tables: {
     proposal: {
       name: "proposal",
-      rowType: null
+      rowType: null,
+      structRows: true
     }
+  }
+}
+
+/** A table whose ABI row type is a string, so a decoded row can look like hex. */
+function wordContractDescriptor(
+  deserialize?: contracts.ContractTableDeserializer<string>
+): contracts.ContractDescriptor<ProposalContractActions, WordContractTables> {
+  return {
+    account: "sysio.msig",
+    actions: ProposalContractDescriptor.actions,
+    tables: { word: { name: "word", rowType: null, deserialize } }
   }
 }
 
@@ -135,13 +151,14 @@ describe("generic contract client", () => {
 
     await expect(client.tables.proposal.rows()).resolves.toEqual({
       rows: [{ proposal_name: "decoded" }],
-      more: false
+      more: false,
+      raw_rows: []
     })
     await expect(client.tables.proposal.first()).resolves.toEqual({
       proposal_name: "decoded"
     })
     await expect(client.tables.proposal.rows({ json: false })).resolves.toEqual(
-      { rows: [{ proposal_name: "upgrade1" }], more: false }
+      { rows: [{ proposal_name: "upgrade1" }], more: false, raw_rows: [] }
     )
     expect(deserialize).toHaveBeenCalledTimes(2)
   })
@@ -164,7 +181,7 @@ describe("generic contract client", () => {
     ])
   })
 
-  test("keeps undecoded rows, and the page cursor, around the published descriptor's deserializer", async () => {
+  test("returns a struct-row table's undecoded rows in raw_rows, in page order, with the page cursor", async () => {
     const api = mockApi(),
       client = contracts.createContractClient({
         client: api,
@@ -180,14 +197,39 @@ describe("generic contract client", () => {
     await expect(
       client.tables.chains.rows({ show_payer: true })
     ).resolves.toEqual({
-      rows: [{ code: "WIRE", is_depot: true, active: true }, "0a1b", ""],
+      rows: [{ code: "WIRE", is_depot: true, active: true }],
+      raw_rows: ["0a1b", ""],
       more: true,
       next_key: "SOLANA",
       ram_payers: ["sysio", "sysio", "sysio"]
     })
   })
 
-  test("returns the first row as is, even when falsy, and null for an empty page", async () => {
+  test("passes every row of a table whose decoded rows can be strings to its deserializer", async () => {
+    const deserialize = jest.fn((row: unknown) => `decoded ${row}`),
+      decoded = contracts.createContractClient({
+        client: mockApi(["cafe", "tea"]),
+        descriptor: wordContractDescriptor(deserialize)
+      }),
+      plain = contracts.createContractClient({
+        client: mockApi(["cafe", "tea"]),
+        descriptor: wordContractDescriptor()
+      })
+
+    await expect(decoded.tables.word.rows()).resolves.toEqual({
+      rows: ["decoded cafe", "decoded tea"],
+      raw_rows: [],
+      more: false
+    })
+    expect(deserialize.mock.calls.map(([row]) => row)).toEqual(["cafe", "tea"])
+    await expect(plain.tables.word.rows()).resolves.toEqual({
+      rows: ["cafe", "tea"],
+      raw_rows: [],
+      more: false
+    })
+  })
+
+  test("returns the first decoded row as is, even when falsy, and null when the page has none", async () => {
     const descriptor: contracts.ContractDescriptor<
         ProposalContractActions,
         FlagContractTables
@@ -206,6 +248,10 @@ describe("generic contract client", () => {
         client: mockApi([]),
         descriptor
       }),
+      emptyWord = contracts.createContractClient({
+        client: mockApi([""]),
+        descriptor: wordContractDescriptor()
+      }),
       undecoded = contracts.createContractClient({
         client: mockApi([""]),
         descriptor: ProposalContractDescriptor
@@ -213,7 +259,8 @@ describe("generic contract client", () => {
 
     await expect(unset.tables.flag.first()).resolves.toBe(false)
     await expect(empty.tables.flag.first()).resolves.toBeNull()
-    await expect(undecoded.tables.proposal.first()).resolves.toBe("")
+    await expect(emptyWord.tables.word.first()).resolves.toBe("")
+    await expect(undecoded.tables.proposal.first()).resolves.toBeNull()
   })
 })
 
@@ -222,24 +269,29 @@ describe("deserializeTableRows", () => {
   const MixedPage: API.v1.GetTableRowsResponse<string> = {
     rows: [{ id: 1 }, "00ff", "", { id: 2 }],
     more: true,
-    next_key: "3"
+    next_key: "3",
+    ram_payers: [Name.from("alice"), Name.from("bob"), undefined, undefined]
   }
 
-  test("decodes only ABI-decoded rows and keeps the rest of the page", () => {
+  test("splits a struct-row page's hex rows into raw_rows, in page order", () => {
     const deserialize = jest.fn((row: unknown) => ({
         ...(row as Record<string, number>),
         decoded: true
       })),
       expected = {
         ...MixedPage,
-        rows: [{ id: 1, decoded: true }, "00ff", "", { id: 2, decoded: true }]
+        rows: [
+          { id: 1, decoded: true },
+          { id: 2, decoded: true }
+        ],
+        raw_rows: ["00ff", ""]
       }
 
     expect(
-      contracts.deserializeTableRows(MixedPage, undefined, deserialize)
+      contracts.deserializeTableRows(MixedPage, undefined, deserialize, true)
     ).toEqual(expected)
     expect(
-      contracts.deserializeTableRows(MixedPage, true, deserialize)
+      contracts.deserializeTableRows(MixedPage, true, deserialize, true)
     ).toEqual(expected)
     expect(deserialize.mock.calls.map(([row]) => row)).toEqual([
       { id: 1 },
@@ -250,23 +302,41 @@ describe("deserializeTableRows", () => {
   })
 
   test("passes a string that is not the node's hex encoding to the decoder", () => {
-    const deserialize = jest.fn((row: unknown) => `decoded ${row}`)
-
-    expect(
-      contracts.deserializeTableRows(
+    const deserialize = jest.fn((row: unknown) => `decoded ${row}`),
+      page = contracts.deserializeTableRows(
         { rows: ["0x00ff", "abc", "zz"], more: false },
         true,
-        deserialize
-      ).rows
-    ).toEqual(["decoded 0x00ff", "decoded abc", "decoded zz"])
+        deserialize,
+        true
+      )
+
+    expect(page.rows).toEqual(["decoded 0x00ff", "decoded abc", "decoded zz"])
+    expect(page.raw_rows).toEqual([])
   })
 
-  test("returns a json: false page untouched", () => {
-    const deserialize = jest.fn()
+  test("passes every row of a table that is not a struct-row table to the decoder", () => {
+    const deserialize = jest.fn((row: unknown) => `decoded ${row}`),
+      page = contracts.deserializeTableRows(
+        { rows: ["cafe", "tea", "", "00ff"], more: true, next_key: "beef" },
+        true,
+        deserialize,
+        false
+      )
 
-    expect(contracts.deserializeTableRows(MixedPage, false, deserialize)).toBe(
-      MixedPage
-    )
+    expect(page).toEqual({
+      rows: ["decoded cafe", "decoded tea", "decoded ", "decoded 00ff"],
+      raw_rows: [],
+      more: true,
+      next_key: "beef"
+    })
+  })
+
+  test("returns a json: false page's rows, cursor and payers as returned", () => {
+    const deserialize = jest.fn(),
+      page = contracts.deserializeTableRows(MixedPage, false, deserialize, true)
+
+    expect(page).toEqual({ ...MixedPage, raw_rows: [] })
+    expect(page.rows).toBe(MixedPage.rows)
     expect(deserialize).not.toHaveBeenCalled()
   })
 })
