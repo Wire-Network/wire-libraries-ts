@@ -1,4 +1,8 @@
+import lodash from "lodash"
+
 import { API, contracts, Name, SysioContracts } from "@wireio/sdk-core"
+
+const { identity } = lodash
 
 interface ProposalContractActions {
   approve: SysioContracts.SysioMsigApproveAction
@@ -157,10 +161,25 @@ describe("generic contract client", () => {
     await expect(client.tables.proposal.first()).resolves.toEqual({
       proposal_name: "decoded"
     })
-    await expect(client.tables.proposal.rows({ json: false })).resolves.toEqual(
-      { rows: [{ proposal_name: "upgrade1" }], more: false, raw_rows: [] }
-    )
     expect(deserialize).toHaveBeenCalledTimes(2)
+  })
+
+  test("requests ABI-decoded rows even when an untyped caller passes json: false", async () => {
+    const api = mockApi([{ proposal_name: "upgrade1" }, "00ff"]),
+      client = contracts.createContractClient({
+        client: api,
+        descriptor: ProposalContractDescriptor
+      }),
+      untyped: object = { json: false }
+
+    await expect(client.tables.proposal.rows(untyped)).resolves.toEqual({
+      rows: [{ proposal_name: "upgrade1" }],
+      raw_rows: [{ hex: "00ff" }],
+      more: false
+    })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledWith(
+      expect.objectContaining({ json: true })
+    )
   })
 
   test("returns boolean sysio.chains registry flags through the published descriptor", async () => {
@@ -181,27 +200,34 @@ describe("generic contract client", () => {
     ])
   })
 
-  test("returns a struct-row table's undecoded rows in raw_rows, in page order, with the page cursor", async () => {
+  test("returns an undecoded row in raw_rows with its payer, keeping ram_payers aligned with rows", async () => {
     const api = mockApi(),
       client = contracts.createContractClient({
         client: api,
         descriptor: contracts.sysio.chains.descriptor
       })
     api.v1.chain.get_table_rows.mockResolvedValueOnce({
-      rows: [{ code: "WIRE", is_depot: 1, active: 1 }, "0a1b", ""],
+      rows: [
+        { code: "WIRE", is_depot: 1, active: 1 },
+        "0a1b",
+        { code: "SOLANA", is_depot: 0, active: 1 }
+      ],
       more: true,
-      next_key: "SOLANA",
-      ram_payers: ["sysio", "sysio", "sysio"]
+      next_key: "TRON",
+      ram_payers: ["alice", "bob", "carol"]
     })
 
     await expect(
       client.tables.chains.rows({ show_payer: true })
     ).resolves.toEqual({
-      rows: [{ code: "WIRE", is_depot: true, active: true }],
-      raw_rows: ["0a1b", ""],
+      rows: [
+        { code: "WIRE", is_depot: true, active: true },
+        { code: "SOLANA", is_depot: false, active: true }
+      ],
+      ram_payers: ["alice", "carol"],
+      raw_rows: [{ hex: "0a1b", payer: "bob" }],
       more: true,
-      next_key: "SOLANA",
-      ram_payers: ["sysio", "sysio", "sysio"]
+      next_key: "TRON"
     })
   })
 
@@ -229,7 +255,7 @@ describe("generic contract client", () => {
     })
   })
 
-  test("returns the first decoded row as is, even when falsy, and null when the page has none", async () => {
+  test("returns the first decoded row as is, even when falsy, null for an empty page, and a decode error for an undecoded row", async () => {
     const descriptor: contracts.ContractDescriptor<
         ProposalContractActions,
         FlagContractTables
@@ -260,7 +286,13 @@ describe("generic contract client", () => {
     await expect(unset.tables.flag.first()).resolves.toBe(false)
     await expect(empty.tables.flag.first()).resolves.toBeNull()
     await expect(emptyWord.tables.word.first()).resolves.toBe("")
-    await expect(undecoded.tables.proposal.first()).resolves.toBeNull()
+    await expect(undecoded.tables.proposal.first()).rejects.toThrow(
+      contracts.ContractTableRowDecodeError
+    )
+    await expect(undecoded.tables.proposal.first()).rejects.toMatchObject({
+      name: "ContractTableRowDecodeError",
+      rawRows: [{ hex: "" }]
+    })
   })
 })
 
@@ -273,39 +305,49 @@ describe("deserializeTableRows", () => {
     ram_payers: [Name.from("alice"), Name.from("bob"), undefined, undefined]
   }
 
-  test("splits a struct-row page's hex rows into raw_rows, in page order", () => {
+  test("splits a struct-row page's hex rows and their payers into raw_rows, in page order", () => {
     const deserialize = jest.fn((row: unknown) => ({
-        ...(row as Record<string, number>),
-        decoded: true
-      })),
-      expected = {
-        ...MixedPage,
-        rows: [
-          { id: 1, decoded: true },
-          { id: 2, decoded: true }
-        ],
-        raw_rows: ["00ff", ""]
-      }
+      ...(row as Record<string, number>),
+      decoded: true
+    }))
 
     expect(
-      contracts.deserializeTableRows(MixedPage, undefined, deserialize, true)
-    ).toEqual(expected)
-    expect(
-      contracts.deserializeTableRows(MixedPage, true, deserialize, true)
-    ).toEqual(expected)
+      contracts.deserializeTableRows(MixedPage, deserialize, true)
+    ).toEqual({
+      rows: [
+        { id: 1, decoded: true },
+        { id: 2, decoded: true }
+      ],
+      ram_payers: [Name.from("alice"), undefined],
+      raw_rows: [
+        { hex: "00ff", payer: Name.from("bob") },
+        { hex: "", payer: undefined }
+      ],
+      more: true,
+      next_key: "3"
+    })
     expect(deserialize.mock.calls.map(([row]) => row)).toEqual([
-      { id: 1 },
-      { id: 2 },
       { id: 1 },
       { id: 2 }
     ])
+  })
+
+  test("leaves ram_payers and raw-row payers unset for a read without show_payer", () => {
+    const page = contracts.deserializeTableRows(
+      { rows: [{ id: 1 }, "00ff"], more: false },
+      identity,
+      true
+    )
+
+    expect(page.ram_payers).toBeUndefined()
+    expect(page.raw_rows).toEqual([{ hex: "00ff" }])
+    expect(page.raw_rows[0].payer).toBeUndefined()
   })
 
   test("passes a string that is not the node's hex encoding to the decoder", () => {
     const deserialize = jest.fn((row: unknown) => `decoded ${row}`),
       page = contracts.deserializeTableRows(
         { rows: ["0x00ff", "abc", "zz"], more: false },
-        true,
         deserialize,
         true
       )
@@ -318,7 +360,6 @@ describe("deserializeTableRows", () => {
     const deserialize = jest.fn((row: unknown) => `decoded ${row}`),
       page = contracts.deserializeTableRows(
         { rows: ["cafe", "tea", "", "00ff"], more: true, next_key: "beef" },
-        true,
         deserialize,
         false
       )
@@ -330,13 +371,47 @@ describe("deserializeTableRows", () => {
       next_key: "beef"
     })
   })
+})
 
-  test("returns a json: false page's rows, cursor and payers as returned", () => {
-    const deserialize = jest.fn(),
-      page = contracts.deserializeTableRows(MixedPage, false, deserialize, true)
+describe("findTableRow", () => {
+  const RawRow: contracts.ContractTableRawRow = {
+    hex: "00ff",
+    payer: Name.from("bob")
+  }
 
-    expect(page).toEqual({ ...MixedPage, raw_rows: [] })
-    expect(page.rows).toBe(MixedPage.rows)
-    expect(deserialize).not.toHaveBeenCalled()
+  test("returns the first decoded row matching the predicate, even beside undecoded rows", () => {
+    const read = { rows: [{ id: 1 }, { id: 2 }], raw_rows: [RawRow] }
+
+    expect(contracts.findTableRow(read)).toBe(read.rows[0])
+    expect(contracts.findTableRow(read, row => row.id === 2)).toBe(read.rows[1])
+  })
+
+  test("returns a falsy decoded row as is", () => {
+    expect(contracts.findTableRow({ rows: [0, 1], raw_rows: [] })).toBe(0)
+    expect(contracts.findTableRow({ rows: [""], raw_rows: [RawRow] })).toBe("")
+  })
+
+  test("returns null when no decoded row matches and every row was decoded", () => {
+    expect(contracts.findTableRow({ rows: [], raw_rows: [] })).toBeNull()
+    expect(
+      contracts.findTableRow({ rows: [{ id: 1 }], raw_rows: [] }, row => !row)
+    ).toBeNull()
+  })
+
+  test("throws a decode error carrying the undecoded rows when no decoded row matches", () => {
+    const read = { rows: [{ id: 1 }], raw_rows: [RawRow] }
+
+    expect(() => contracts.findTableRow(read, row => row.id === 2)).toThrow(
+      contracts.ContractTableRowDecodeError
+    )
+    expect(() => contracts.findTableRow(read, row => row.id === 2)).toThrow(
+      expect.objectContaining({
+        name: "ContractTableRowDecodeError",
+        rawRows: [RawRow]
+      })
+    )
+    expect(() =>
+      contracts.findTableRow({ rows: [], raw_rows: [RawRow] })
+    ).toThrow(contracts.ContractTableRowDecodeError)
   })
 })

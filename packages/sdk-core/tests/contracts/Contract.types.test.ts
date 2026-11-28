@@ -3,15 +3,17 @@ import ts from "typescript"
 
 /** Check published declarations without the repository's non-strict path aliases. */
 test.each(["cjs", "esm"])(
-  "%s declarations type decoded table rows apart from wire rows and raw rows",
+  "%s declarations type decoded table rows apart from wire rows and raw rows, and typed reads take no json option",
   format => {
     const filename = resolve(__dirname, "table-rows-consumer.ts")
     const source = `
       import type { GetTableRowsResponse } from "../../lib/${format}/api/v1/Types.js"
+      import type { Name } from "../../lib/${format}/chain/Name.js"
       import {
         deserializeTableRows,
         type ContractTableClient,
-        type ContractTableDeserializer
+        type ContractTableDeserializer,
+        type ContractTableRawRow
       } from "../../lib/${format}/contracts/Contract.js"
       import { getSysioContract } from "../../lib/${format}/contracts/sysio/Client.js"
       import { SysioContractName } from "../../lib/${format}/types/SysioContractTypes.js"
@@ -31,17 +33,21 @@ test.each(["cjs", "esm"])(
 
       const decoded = deserializeTableRows(
         page,
-        true,
         row => ({ active: row.active === 1 }),
         true
       )
       const flags: Flag[] = decoded.rows
-      const rawRows: string[] = decoded.raw_rows
+      const rawRows: ContractTableRawRow[] = decoded.raw_rows
+      const rawHex: string[] = decoded.raw_rows.map(row => row.hex)
+      const rawPayers: (Name | undefined)[] = decoded.raw_rows.map(
+        row => row.payer
+      )
+      // @ts-expect-error A raw row's payer may be absent.
+      const presentPayers: Name[] = decoded.raw_rows.map(row => row.payer)
       // @ts-expect-error Decoded rows are not the wire rows.
       const wireRows: WireFlag[] = decoded.rows
       const described: Flag[] = deserializeTableRows(
         page,
-        true,
         descriptorDecoder,
         true
       ).rows
@@ -51,13 +57,21 @@ test.each(["cjs", "esm"])(
       async function read(): Promise<string[]> {
         const result = await table.rows()
         const tableFlags: Flag[] = result.rows
-        const epochs = await getSysioContract(
-          SysioContractName.system
-        ).tables.epochlog.query()
+        const epochlog = getSysioContract(SysioContractName.system).tables
+          .epochlog
+        const epochs = await epochlog.query()
         const complete: boolean[] = epochs.rows.map(
           row => row.batch_history_complete
         )
-        return [...result.raw_rows, ...epochs.raw_rows]
+        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        await table.rows({ json: false })
+        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        await table.first({ json: true })
+        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        await epochlog.query({ json: false })
+        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        await epochlog.first({ json: false })
+        return [...result.raw_rows, ...epochs.raw_rows].map(row => row.hex)
       }
     `
     const options: ts.CompilerOptions = {

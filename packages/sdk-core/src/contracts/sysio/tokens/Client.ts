@@ -4,6 +4,7 @@ import {
   SysioTokensTokenkind
 } from "../../../types/SysioContractTypes.js"
 import type * as SysioContracts from "../../../types/SysioContractTypes.js"
+import { findTableRow, type ContractTableRows } from "../../Contract.js"
 import { getSysioContract, type SysioContractClient } from "../Client.js"
 import { SlugName, slugValue } from "../../../SlugName.js"
 
@@ -99,19 +100,57 @@ export class TokenRegistryClient {
   async listTokens(
     options: ListTokenRegistryOptions = {}
   ): Promise<TokenRecord[]> {
-    const result = await this.contractClient.tables.tokens.query({
-      limit: Math.max(Math.floor(options.limit || DEFAULT_TOKEN_QUERY_LIMIT), 1)
-    })
-
-    return result.rows
-      .map(normalizeTokenRow)
-      .filter(record => options.includeInactive || record.active)
+    return (await this.queryTokens(options)).rows
   }
 
   /** Lists normalized chain-token bindings with optional slug filters. */
   async listChainTokens(
     options: ListChainTokensOptions = {}
   ): Promise<ChainTokenRecord[]> {
+    return (await this.queryChainTokens(options)).rows
+  }
+
+  /** Joins active token metadata to active chain deployments. */
+  async listAssets(
+    options: ListChainTokensOptions = {}
+  ): Promise<RegisteredAsset[]> {
+    return (await this.queryAssets(options)).rows
+  }
+
+  /**
+   * Reads one registered asset, or null when either registry row is absent.
+   * Throws `ContractTableRowDecodeError` when the asset is absent and a
+   * registry read returned a row the node could not ABI-decode.
+   */
+  async getAsset(
+    chainCode: string | number | bigint,
+    tokenCode: string | number | bigint
+  ): Promise<RegisteredAsset> {
+    return findTableRow(
+      await this.queryAssets({ chainCode, tokenCode, includeInactive: true })
+    )
+  }
+
+  /** Reads normalized token metadata and the undecoded `tokens` rows. */
+  private async queryTokens(
+    options: ListTokenRegistryOptions
+  ): Promise<ContractTableRows<TokenRecord>> {
+    const result = await this.contractClient.tables.tokens.query({
+      limit: Math.max(Math.floor(options.limit || DEFAULT_TOKEN_QUERY_LIMIT), 1)
+    })
+
+    return {
+      rows: result.rows
+        .map(normalizeTokenRow)
+        .filter(record => options.includeInactive || record.active),
+      raw_rows: result.raw_rows
+    }
+  }
+
+  /** Reads filtered chain-token bindings and the undecoded `chaintokens` rows. */
+  private async queryChainTokens(
+    options: ListChainTokensOptions
+  ): Promise<ContractTableRows<ChainTokenRecord>> {
     const result = await this.contractClient.tables.chaintokens.query({
         limit: Math.max(
           Math.floor(options.limit || DEFAULT_TOKEN_QUERY_LIMIT),
@@ -127,40 +166,35 @@ export class TokenRegistryClient {
           ? null
           : slugValue(options.tokenCode, "Token registry")
 
-    return result.rows
-      .map(normalizeChainTokenRow)
-      .filter(
-        record =>
-          (options.includeInactive || record.active) &&
-          (chainCode == null || record.chainCodeValue === chainCode) &&
-          (tokenCode == null || record.tokenCodeValue === tokenCode)
-      )
+    return {
+      rows: result.rows
+        .map(normalizeChainTokenRow)
+        .filter(
+          record =>
+            (options.includeInactive || record.active) &&
+            (chainCode == null || record.chainCodeValue === chainCode) &&
+            (tokenCode == null || record.tokenCodeValue === tokenCode)
+        ),
+      raw_rows: result.raw_rows
+    }
   }
 
-  /** Joins active token metadata to active chain deployments. */
-  async listAssets(
-    options: ListChainTokensOptions = {}
-  ): Promise<RegisteredAsset[]> {
+  /** Joins token metadata to chain deployments, keeping both reads' undecoded rows. */
+  private async queryAssets(
+    options: ListChainTokensOptions
+  ): Promise<ContractTableRows<RegisteredAsset>> {
     const [tokens, chainTokens] = await Promise.all([
-        this.listTokens(options),
-        this.listChainTokens(options)
+        this.queryTokens(options),
+        this.queryChainTokens(options)
       ]),
-      byCode = new Map(tokens.map(token => [token.codeValue, token]))
+      byCode = new Map(tokens.rows.map(token => [token.codeValue, token]))
 
-    return chainTokens.flatMap(chainToken => {
-      const token = byCode.get(chainToken.tokenCodeValue)
-      return token ? [{ token, chainToken }] : []
-    })
-  }
-
-  /** Reads one registered asset, or null when either registry row is absent. */
-  async getAsset(
-    chainCode: string | number | bigint,
-    tokenCode: string | number | bigint
-  ): Promise<RegisteredAsset> {
-    const asset = (
-      await this.listAssets({ chainCode, tokenCode, includeInactive: true })
-    )[0]
-    return asset || null
+    return {
+      rows: chainTokens.rows.flatMap(chainToken => {
+        const token = byCode.get(chainToken.tokenCodeValue)
+        return token ? [{ token, chainToken }] : []
+      }),
+      raw_rows: [...tokens.raw_rows, ...chainTokens.raw_rows]
+    }
   }
 }

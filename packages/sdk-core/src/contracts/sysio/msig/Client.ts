@@ -12,6 +12,7 @@ import { Name, NameType } from "../../../chain/Name.js"
 import { SignedTransaction } from "../../../chain/Transaction.js"
 import { Serializer } from "../../../serializer/index.js"
 import { SysioContractName } from "../../../types/SysioContractTypes.js"
+import { findTableRow, type ContractTableRows } from "../../Contract.js"
 import { getSysioContract, type SysioContractClient } from "../Client.js"
 
 import { buildGetProposalAction } from "./Actions.js"
@@ -309,7 +310,12 @@ export class MsigClient {
     return rows.slice(0, limit).map((row: any) => MsigProposal.from(row))
   }
 
-  /** Reads modern approvals and falls back to legacy approvals when needed. */
+  /**
+   * Reads modern approvals and falls back to legacy approvals when needed, or
+   * null when neither is present. Throws `ContractTableRowDecodeError` when a
+   * table it reads has no decoded match but holds a row the node could not
+   * ABI-decode.
+   */
   async getApprovals(
     proposer: NameType,
     proposalName: NameType
@@ -345,12 +351,16 @@ export class MsigClient {
     return null
   }
 
-  /** Reads an account invalidation row, when present. */
+  /**
+   * Reads an account invalidation row, or null when absent. Throws
+   * `ContractTableRowDecodeError` when no decoded row matches and the read
+   * returned a row the node could not ABI-decode.
+   */
   async getInvalidation(account: NameType): Promise<MsigInvalidation> {
-    const rows = await this.getScopedRows(this.contract, "invals"),
-      row = rows.find((candidate: any) =>
-        rowNameEquals(candidate, "account", account)
-      )
+    const row = findTableRow(
+      await this.getScopedRows(this.contract, "invals"),
+      (candidate: MsigNamedRow) => rowNameEquals(candidate, "account", account)
+    )
 
     return row ? MsigInvalidation.from(row) : null
   }
@@ -438,7 +448,7 @@ export class MsigClient {
   ): Promise<MsigProposal> {
     const chunkCount = numberFromOptionalUInt32(proposal.chunk_count),
       totalSize = numberFromOptionalUInt32(proposal.total_size),
-      rows = await this.getScopedRows(
+      { rows } = await this.getScopedRows(
         proposer,
         "propchunks",
         Math.max(chunkCount, 1000)
@@ -535,19 +545,21 @@ export class MsigClient {
     return strategy
   }
 
-  /** Unknown profiles use scoped reads without guessing a named-bound encoding. */
+  /**
+   * Unknown profiles use scoped reads without guessing a named-bound encoding.
+   * Throws `ContractTableRowDecodeError` when no decoded row matches and the
+   * scoped read returned a row the node could not ABI-decode.
+   */
   private async getExactScopedRow(
     scope: NameType,
     table: MsigTableName,
     proposalName: NameType
   ): Promise<any> {
-    const profile = await this.getProfile()
+    const isProposal = (row: MsigNamedRow) =>
+        rowNameEquals(row, "proposal_name", proposalName),
+      profile = await this.getProfile()
     if (profile === UNKNOWN_PROFILE) {
-      return (
-        (await this.getScopedRows(scope, table)).find((row: MsigNamedRow) =>
-          rowNameEquals(row, "proposal_name", proposalName)
-        ) || null
-      )
+      return findTableRow(await this.getScopedRows(scope, table), isProposal)
     }
     const format = await this.client.v1.chain.getTableRowsFormat({
       code: this.contractClient.account,
@@ -561,16 +573,10 @@ export class MsigClient {
       limit: 1
     })
 
-    const row =
-      rows.find((candidate: any) =>
-        rowNameEquals(candidate, "proposal_name", proposalName)
-      ) ||
-      (await this.getScopedRows(scope, table)).find((candidate: any) =>
-        rowNameEquals(candidate, "proposal_name", proposalName)
-      ) ||
-      null
-
-    return row
+    return (
+      rows.find(isProposal) ||
+      findTableRow(await this.getScopedRows(scope, table), isProposal)
+    )
   }
 
   /** Encode proposal bounds for the endpoint independently of the contract ABI. */
@@ -588,12 +594,10 @@ export class MsigClient {
     scope: NameType,
     table: MsigTableName,
     limit = SCOPED_ROW_LIMIT
-  ): Promise<any[]> {
-    const result = await this.contractClient.tables[table].query({
+  ): Promise<ContractTableRows<any>> {
+    return this.contractClient.tables[table].query({
       scope: nameString(scope),
       limit
     })
-
-    return result.rows
   }
 }

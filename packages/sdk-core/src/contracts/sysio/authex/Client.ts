@@ -11,7 +11,11 @@ import {
   SysioAuthexChainkind,
   SysioContractName
 } from "../../../types/SysioContractTypes.js"
-import type { ContractTableRowsOptions } from "../../Contract.js"
+import {
+  findTableRow,
+  type ContractTableRows,
+  type ContractTableRowsOptions
+} from "../../Contract.js"
 import { getSysioContract, type SysioContractClient } from "../Client.js"
 
 import { buildCreateLinkAction } from "./Actions.js"
@@ -149,30 +153,30 @@ export class AuthexClient {
     account: NameType,
     options: ListLinksOptions = {}
   ): Promise<SysioContracts.SysioAuthexLinksSType[]> {
-    const name = accountString(account),
-      nameValue = Name.from(account).value.toString(),
-      result = await this.contractClient.tables.links.query<string>({
-        index_name: AUTHEX_LINKS_BY_NAME_INDEX,
-        lower_bound: jsonIndexBound(AUTHEX_LINKS_BY_NAME_INDEX, nameValue),
-        limit: options.limit || 100
-      })
-
-    return result.rows.filter(row => accountString(row.username) === name)
+    return (await this.queryLinksByName(account, options)).rows
   }
 
-  /** Reads the link for one Wire account and chain kind, when present. */
+  /**
+   * Reads the link for one Wire account and chain kind, or null when absent.
+   * Throws `ContractTableRowDecodeError` when no decoded link matches and the
+   * read returned a row the node could not ABI-decode.
+   */
   async getLink(
     account: NameType,
     chainKind: SysioContracts.SysioAuthexChainkind
   ): Promise<SysioContracts.SysioAuthexLinksSType> {
-    const links = await this.getLinks(account)
-    return (
-      links.find(row => authExChainKindValue(row.chain_kind) === chainKind) ||
-      null
+    return findTableRow(
+      await this.queryLinksByName(account),
+      row => authExChainKindValue(row.chain_kind) === chainKind
     )
   }
 
-  /** Reads the first link matching an external public key using the `bypubkey` index. */
+  /**
+   * Reads the first link matching an external public key using the `bypubkey`
+   * index, or null when absent. Throws `ContractTableRowDecodeError` when no
+   * decoded link matches and the read returned a row the node could not
+   * ABI-decode.
+   */
   async getLinkByPublicKey(
     publicKey: PublicKeyType
   ): Promise<SysioContracts.SysioAuthexLinksSType> {
@@ -187,8 +191,31 @@ export class AuthexClient {
         limit: 5
       })
 
-    return (
-      result.rows.find(row => externalPublicKeysEqual(row.pub_key, key)) || null
+    return findTableRow(result, row =>
+      externalPublicKeysEqual(row.pub_key, key)
     )
+  }
+
+  /**
+   * Reads one Wire account's links using the `byname` secondary index: the
+   * decoded links of that account and every row of the page the node could
+   * not ABI-decode.
+   */
+  private async queryLinksByName(
+    account: NameType,
+    options: ListLinksOptions = {}
+  ): Promise<ContractTableRows<SysioContracts.SysioAuthexLinksSType>> {
+    const name = accountString(account),
+      nameValue = Name.from(account).value.toString(),
+      result = await this.contractClient.tables.links.query<string>({
+        index_name: AUTHEX_LINKS_BY_NAME_INDEX,
+        lower_bound: jsonIndexBound(AUTHEX_LINKS_BY_NAME_INDEX, nameValue),
+        limit: options.limit || 100
+      })
+
+    return {
+      rows: result.rows.filter(row => accountString(row.username) === name),
+      raw_rows: result.raw_rows
+    }
   }
 }

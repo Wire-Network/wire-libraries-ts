@@ -498,6 +498,9 @@ function epochLogWireRow(
 /** An `epochlog` value the node could not ABI-decode, returned as the hex of its bytes. */
 const UndecodedEpochLogValue = "29000000000000002900000000000000"
 
+/** RAM payers of a four-row page, one per row. */
+const PagePayers = ["alice", "bob", "carol", "dave"]
+
 /** One endpoint table transport and the cursor it returns for a page. */
 interface TableTransportCase {
   /** Transport the API client is configured for. */
@@ -597,19 +600,30 @@ describe("system contract table rows", () => {
     expect(result.rows[0]).not.toHaveProperty("is_paused")
   })
 
-  test("leaves rows of tables without bool fields and binary rows untouched", async () => {
+  test("leaves rows of tables without bool fields untouched", async () => {
     const row = { chain_code: 42, queued: 3 },
       msgch = contracts.sysio.getSysioContract(SysioContractName.msgch, {
         client: createMockApi([row])
-      }),
-      binary = contracts.sysio.getSysioContract(SysioContractName.system, {
-        client: createMockApi(["00ff"])
       })
 
     expect((await msgch.tables.outqueue.query()).rows[0]).toBe(row)
-    await expect(
-      binary.tables.epochlog.query({ json: false })
-    ).resolves.toMatchObject({ rows: ["00ff"] })
+  })
+
+  test("requests ABI-decoded rows even when an untyped caller passes json: false", async () => {
+    const api = createMockApi(["00ff"]),
+      system = contracts.sysio.getSysioContract(SysioContractName.system, {
+        client: api
+      }),
+      untyped: object = { json: false }
+
+    await expect(system.tables.epochlog.query(untyped)).resolves.toEqual({
+      rows: [],
+      raw_rows: [{ hex: "00ff" }],
+      more: false
+    })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledWith(
+      expect.objectContaining({ json: true })
+    )
   })
 
   test("rejects a value that is not an ABI bool encoding, naming the field", async () => {
@@ -640,19 +654,19 @@ describe("system contract table rows", () => {
       wrap: (value, index) => ({
         key: { sysio_epoch_index: 41 + index },
         value,
-        payer: "sysio"
+        payer: PagePayers[index]
       }),
       cursor: '{"sysio_epoch_index":45}',
       nextKey: '{"sysio_epoch_index":45}'
     },
     {
       format: API.v1.TableRowsFormat.legacyPayer,
-      wrap: value => ({ data: value, payer: "sysio" }),
+      wrap: (value, index) => ({ data: value, payer: PagePayers[index] }),
       cursor: "45",
       nextKey: String(Name.from(UInt64.from(45)))
     }
   ])(
-    "returns the undecoded rows of a mixed $format page in raw_rows, in page order, with the page cursor",
+    "returns the undecoded rows of a mixed $format page in raw_rows with their payers, in page order, with the page cursor",
     async ({ format, wrap, cursor, nextKey }) => {
       const complete = epochLogWireRow(41, 1),
         incomplete = epochLogWireRow(43, 0),
@@ -672,15 +686,20 @@ describe("system contract table rows", () => {
         { ...complete, batch_history_complete: true },
         { ...incomplete, batch_history_complete: false }
       ])
-      expect(page.raw_rows).toEqual([UndecodedEpochLogValue, ""])
+      expect(page.ram_payers.map(String)).toEqual(["alice", "carol"])
+      expect(
+        page.raw_rows.map(({ hex, payer }) => [hex, String(payer)])
+      ).toEqual([
+        [UndecodedEpochLogValue, "bob"],
+        ["", "dave"]
+      ])
       expect(page.more).toBe(true)
       expect(String(page.next_key)).toBe(nextKey)
-      expect(page.ram_payers.map(String)).toEqual(values.map(() => "sysio"))
       expect(call).toHaveBeenCalledTimes(1)
     }
   )
 
-  test("returns null for an empty page and for a page with no decoded row", async () => {
+  test("returns null from first() for an empty page and a decode error for a page with no decoded row", async () => {
     const undecoded = contracts.sysio.getSysioContract(
         SysioContractName.system,
         { client: createMockApi([""]) }
@@ -689,7 +708,9 @@ describe("system contract table rows", () => {
         client: createMockApi([])
       })
 
-    await expect(undecoded.tables.epochlog.first()).resolves.toBeNull()
+    await expect(undecoded.tables.epochlog.first()).rejects.toThrow(
+      contracts.ContractTableRowDecodeError
+    )
     await expect(empty.tables.epochlog.first()).resolves.toBeNull()
   })
 })

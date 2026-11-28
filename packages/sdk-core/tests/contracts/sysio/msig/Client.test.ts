@@ -443,6 +443,47 @@ describe("MsigClient", () => {
   )
 })
 
+describe("multisig lookups over undecodable rows", () => {
+  /** Creates a client whose tables hold only the given rows. */
+  function scopedClient(abi: unknown, rows: unknown[]) {
+    return new MsigClient({
+      client: {
+        v1: {
+          chain: {
+            get_abi: jest.fn(async () => ({ abi })),
+            get_table_rows: jest.fn(async () => ({ rows, more: false })),
+            getTableRowsFormat: jest.fn(async () => TableRowsFormat.wireKv)
+          }
+        }
+      } as any
+    })
+  }
+
+  test.each([
+    ["an unknown", null],
+    ["a chunked-v2", chunkedAbi()]
+  ])(
+    "reports an undecodable row instead of absent approvals on %s profile",
+    async (_profile, abi) => {
+      await expect(
+        scopedClient(abi, [""]).getApprovals("alice", "upgrade1")
+      ).rejects.toThrow(contracts.ContractTableRowDecodeError)
+      await expect(
+        scopedClient(abi, []).getApprovals("alice", "upgrade1")
+      ).resolves.toBeNull()
+    }
+  )
+
+  test("reports an undecodable row instead of an absent invalidation", async () => {
+    await expect(
+      scopedClient(null, ["00ff"]).getInvalidation("alice")
+    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
+    await expect(
+      scopedClient(null, []).getInvalidation("alice")
+    ).resolves.toBeNull()
+  })
+})
+
 describe("multisig contract and endpoint independence", () => {
   test.each([
     TableRowsFormat.legacy,

@@ -39,6 +39,22 @@ const CHAIN_ROWS = [
   }
 ]
 
+/** A registry page as the node returns it, possibly holding undecoded hex rows. */
+interface RegistryPage {
+  rows: unknown[]
+  more: boolean
+  next_key?: string
+}
+
+/** Creates a client that reads the given registry pages in order. */
+function registryClient(...pages: RegistryPage[]) {
+  const getTableRows = jest.fn(async (): Promise<RegistryPage> => pages.shift())
+
+  return new ChainsClient({
+    client: { v1: { chain: { get_table_rows: getTableRows } } } as any
+  })
+}
+
 function clientFixture() {
   const getTableRows = jest.fn(async () => ({
       rows: CHAIN_ROWS,
@@ -120,6 +136,26 @@ describe("ChainsClient", () => {
       expect.objectContaining({ code: "WIRE", isDepot: true })
     )
     await expect(client.getChain("MISSING")).resolves.toBeNull()
+  })
+
+  test("reports an undecodable registry row instead of an absent chain", async () => {
+    await expect(
+      registryClient({ rows: ["0a1b"], more: false }).getChain("WIRE")
+    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
+    await expect(
+      registryClient(
+        { rows: [""], more: true, next_key: "ETHEREUM" },
+        { rows: [CHAIN_ROWS[0]], more: false }
+      ).getChain("WIRE")
+    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
+    await expect(
+      registryClient({ rows: [CHAIN_ROWS[0], "0a1b"], more: false }).getChain(
+        "ETHEREUM"
+      )
+    ).resolves.toEqual(expect.objectContaining({ code: "ETHEREUM" }))
+    await expect(
+      registryClient({ rows: [], more: false }).getChain("WIRE")
+    ).resolves.toBeNull()
   })
 
   test("exposes chain tables through the root sysio proxy", async () => {
