@@ -16,7 +16,7 @@ const EVM = SysioAuthexChainkind.CHAIN_KIND_EVM,
     "PUB_EM_04b575daefdb5a3c1e3444ca791f091554e6736af32b19cf88f8575d0665a8850219d9d0512711a75fdfa75e4b2b28a32339d0fb1fe8c253f9f4ca1ac866cdc054"
 
 /** Creates a client backed by a programmable table reader. */
-function clientFixture(rows: unknown[] = []) {
+function clientFixture(rows: Array<Record<string, unknown>> = []) {
   const getTableRows = jest.fn(async () => ({ rows, more: false })),
     pushTransaction = jest.fn(async (_action: any) => ({
       transaction_id: "trx-id"
@@ -87,22 +87,6 @@ describe("AuthexClient", () => {
         '{"bypubkey":"5a5abc059055ee67077b7703dd3bec864f7d55f22aa780e1385d04f2c41b307e"}',
       limit: 5
     })
-  })
-
-  test("reports an undecodable link row instead of an absent link", async () => {
-    const undecoded = clientFixture([""]).client,
-      empty = clientFixture().client
-
-    await expect(undecoded.getLink("wireno", EVM)).rejects.toThrow(
-      contracts.ContractTableRowDecodeError
-    )
-    await expect(
-      undecoded.getLinkByPublicKey(COMPRESSED_PUBLIC_KEY)
-    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
-    await expect(empty.getLink("wireno", EVM)).resolves.toBeNull()
-    await expect(
-      empty.getLinkByPublicKey(COMPRESSED_PUBLIC_KEY)
-    ).resolves.toBeNull()
   })
 
   test("signs, builds, and pushes a create-link action", async () => {

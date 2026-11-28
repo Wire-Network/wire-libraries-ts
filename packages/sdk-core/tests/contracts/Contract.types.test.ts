@@ -3,17 +3,15 @@ import ts from "typescript"
 
 /** Check published declarations without the repository's non-strict path aliases. */
 test.each(["cjs", "esm"])(
-  "%s declarations type decoded table rows apart from wire rows and raw rows, and typed reads take no json option",
+  "%s declarations type decoded table rows apart from wire rows, and typed reads take no json option",
   format => {
     const filename = resolve(__dirname, "table-rows-consumer.ts")
     const source = `
       import type { GetTableRowsResponse } from "../../lib/${format}/api/v1/Types.js"
-      import type { Name } from "../../lib/${format}/chain/Name.js"
       import {
         deserializeTableRows,
         type ContractTableClient,
-        type ContractTableDeserializer,
-        type ContractTableRawRow
+        type ContractTableDeserializer
       } from "../../lib/${format}/contracts/Contract.js"
       import { getSysioContract } from "../../lib/${format}/contracts/sysio/Client.js"
       import { SysioContractName } from "../../lib/${format}/types/SysioContractTypes.js"
@@ -31,47 +29,35 @@ test.each(["cjs", "esm"])(
       const descriptorDecoder: ContractTableDeserializer<Flag> = row =>
         ({ active: (row as WireFlag).active === 1 })
 
-      const decoded = deserializeTableRows(
+      const decoded: GetTableRowsResponse<string, Flag> = deserializeTableRows(
         page,
-        row => ({ active: row.active === 1 }),
-        true
+        row => ({ active: row.active === 1 })
       )
       const flags: Flag[] = decoded.rows
-      const rawRows: ContractTableRawRow[] = decoded.raw_rows
-      const rawHex: string[] = decoded.raw_rows.map(row => row.hex)
-      const rawPayers: (Name | undefined)[] = decoded.raw_rows.map(
-        row => row.payer
-      )
-      // @ts-expect-error A raw row's payer may be absent.
-      const presentPayers: Name[] = decoded.raw_rows.map(row => row.payer)
       // @ts-expect-error Decoded rows are not the wire rows.
       const wireRows: WireFlag[] = decoded.rows
-      const described: Flag[] = deserializeTableRows(
-        page,
-        descriptorDecoder,
-        true
-      ).rows
+      const described: Flag[] = deserializeTableRows(page, descriptorDecoder).rows
 
       declare const table: ContractTableClient<Flag>
 
-      async function read(): Promise<string[]> {
-        const result = await table.rows()
-        const tableFlags: Flag[] = result.rows
+      async function read(): Promise<boolean[]> {
+        const tableFlags: Flag[] = (await table.rows()).rows
+        // @ts-expect-error first() resolves to null for an empty page.
+        const firstFlag: Flag = await table.first()
         const epochlog = getSysioContract(SysioContractName.system).tables
           .epochlog
-        const epochs = await epochlog.query()
-        const complete: boolean[] = epochs.rows.map(
+        const complete: boolean[] = (await epochlog.query()).rows.map(
           row => row.batch_history_complete
         )
-        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        // @ts-expect-error Typed reads take no json option.
         await table.rows({ json: false })
-        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        // @ts-expect-error Typed reads take no json option.
         await table.first({ json: true })
-        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        // @ts-expect-error Typed reads take no json option.
         await epochlog.query({ json: false })
-        // @ts-expect-error Typed reads always request ABI-decoded rows.
+        // @ts-expect-error Typed reads take no json option.
         await epochlog.first({ json: false })
-        return [...result.raw_rows, ...epochs.raw_rows].map(row => row.hex)
+        return [...tableFlags.map(flag => flag.active), ...complete]
       }
     `
     const options: ts.CompilerOptions = {

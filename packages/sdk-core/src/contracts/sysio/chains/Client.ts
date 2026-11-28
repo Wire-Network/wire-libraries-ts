@@ -6,12 +6,7 @@ import {
   SysioContractName
 } from "../../../types/SysioContractTypes.js"
 import type * as SysioContracts from "../../../types/SysioContractTypes.js"
-import {
-  findTableRow,
-  type ContractTableRawRow,
-  type ContractTableRows,
-  type ContractTableRowsOptions
-} from "../../Contract.js"
+import type { ContractTableRowsOptions } from "../../Contract.js"
 import { getSysioContract, type SysioContractClient } from "../Client.js"
 
 import {
@@ -114,42 +109,11 @@ export class ChainsClient {
   async listChainRows(
     options: ListChainsOptions = {}
   ): Promise<SysioContracts.SysioChainsChainRowType[]> {
-    return (await this.scanChainRows(options)).rows
-  }
-
-  /** Lists normalized registered chains with optional lifecycle/family filtering. */
-  async listChains(options: ListChainsOptions = {}): Promise<ChainRecord[]> {
-    return (await this.listChainRows(options)).map(normalizeChainRow)
-  }
-
-  /**
-   * Reads one registered chain by exact chain code, or null when absent.
-   * Throws `ContractTableRowDecodeError` when the chain is not among the
-   * decoded rows and the registry holds a row the node could not ABI-decode.
-   */
-  async getChain(code: ChainSlugName): Promise<ChainRecord> {
-    const codeValue = chainSlugValue(code),
-      row = findTableRow(
-        await this.scanChainRows({ limit: Number.MAX_SAFE_INTEGER }),
-        candidate => chainSlugValue(candidate.code) === codeValue
-      )
-
-    return row ? normalizeChainRow(row) : null
-  }
-
-  /**
-   * Scans registry pages for up to `options.limit` decoded rows matching its
-   * filters, keeping every row the node could not ABI-decode on those pages.
-   */
-  private async scanChainRows(
-    options: ListChainsOptions
-  ): Promise<ContractTableRows<SysioContracts.SysioChainsChainRowType>> {
     const limit = Math.max(
         Math.floor(options.limit || DEFAULT_CHAIN_QUERY_LIMIT),
         1
       ),
-      rows: SysioContracts.SysioChainsChainRowType[] = [],
-      raw_rows: ContractTableRawRow[] = []
+      rows: SysioContracts.SysioChainsChainRowType[] = []
     const visited = new Set<string>()
     let lowerBound: string | undefined
 
@@ -169,7 +133,6 @@ export class ChainsClient {
         })
 
       rows.push(...matches.slice(0, limit - rows.length))
-      raw_rows.push(...result.raw_rows)
 
       const nextKey = result.more ? result.next_key : undefined
       if (!result.more || rows.length >= limit) break
@@ -180,6 +143,20 @@ export class ChainsClient {
       visited.add(lowerBound)
     } while (rows.length < limit)
 
-    return { rows, raw_rows }
+    return rows
+  }
+
+  /** Lists normalized registered chains with optional lifecycle/family filtering. */
+  async listChains(options: ListChainsOptions = {}): Promise<ChainRecord[]> {
+    return (await this.listChainRows(options)).map(normalizeChainRow)
+  }
+
+  /** Reads one registered chain by exact chain code, or null when absent. */
+  async getChain(code: ChainSlugName): Promise<ChainRecord> {
+    const codeValue = chainSlugValue(code),
+      rows = await this.listChainRows({ limit: Number.MAX_SAFE_INTEGER }),
+      row = rows.find(candidate => chainSlugValue(candidate.code) === codeValue)
+
+    return row ? normalizeChainRow(row) : null
   }
 }

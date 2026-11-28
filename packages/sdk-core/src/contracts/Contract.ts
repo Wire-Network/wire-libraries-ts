@@ -1,11 +1,12 @@
 import lodash from "lodash"
 
+import { isString } from "@wireio/shared"
+
 import type { APIClient } from "../api/Client.js"
 import type { ABIDef } from "../chain/Abi.js"
 import { Action } from "../chain/Action.js"
-import type { Name, NameType } from "../chain/Name.js"
+import type { NameType } from "../chain/Name.js"
 import { PermissionLevel, type PermissionLevelType } from "../chain/PermissionLevel.js"
-import { ChainAPI } from "../api/v1/Chain.js"
 import type {
   GetTableByScopeParams,
   GetTableRowsParams,
@@ -13,7 +14,7 @@ import type {
   TableIndexType
 } from "../api/v1/Types.js"
 
-const { identity, stubTrue } = lodash
+const { identity } = lodash
 
 /** Contract action names that can be built from a typed action map. */
 export type ContractActionKey<TActions extends object> = Extract<
@@ -57,13 +58,6 @@ export interface ContractTableDescriptor<TRow> {
   rowType: TRow | null
   /** Optional decoder applied to every ABI-decoded row, such as converting ABI `bool` fields. */
   deserialize?: ContractTableDeserializer<TRow>
-  /**
-   * True when the table's ABI row type is a struct, so every row the node
-   * ABI-decodes is a JSON object and a hex string row is one it could not
-   * decode; reads return those rows in `raw_rows`. Absent or false, every row
-   * reaches `deserialize`, as a table whose decoded rows can be strings needs.
-   */
-  structRows?: boolean
 }
 
 /** Runtime metadata for a typed contract client. */
@@ -126,53 +120,39 @@ export type ContractTableRowsOptions<Index = TableIndexType | string> = Omit<
   `${ContractTableBoundField}`
 >
 
-/** A row of a struct-row table that the node could not ABI-decode. */
-export interface ContractTableRawRow {
-  /** The hex string of the row's bytes, as the node returned it. */
-  hex: string
-  /**
-   * The row's RAM payer, as in `ram_payers`; undefined when the read did not
-   * set `show_payer`.
-   */
-  payer?: Name
-}
-
-/** The decoded rows and the undecoded rows of one or more typed table reads. */
-export interface ContractTableRows<TRow> {
-  /** Decoded rows. */
-  rows: TRow[]
-  /** Rows the node could not ABI-decode, in read order. */
-  raw_rows: ContractTableRawRow[]
-}
-
 /**
- * One `get_table_rows` page read through a typed table reader. `rows` holds the
- * decoded rows and `ram_payers`, when the read set `show_payer`, their payers,
- * so `ram_payers[i]` belongs to `rows[i]`; each `raw_rows` entry carries its
- * own payer. `more` and `next_key` are the page's as returned.
- */
-export interface ContractTableRowsResponse<Index, TRow>
-  extends GetTableRowsResponse<Index, TRow>, ContractTableRows<TRow> {}
-
-/**
- * Thrown when a table lookup matches no decoded row but read rows the node
- * could not ABI-decode, one of which may be the row it looked for.
+ * Thrown when a typed table read returns a page holding a row the node could
+ * not ABI-decode with the deployed ABI and returned as the hex of its bytes.
  */
 export class ContractTableRowDecodeError extends Error {
-  /** The rows the node could not ABI-decode. */
-  readonly rawRows: ContractTableRawRow[]
+  /** The page as the node returned it: every row, `more`, `next_key` and `ram_payers`. */
+  readonly page: GetTableRowsResponse<unknown, unknown>
 
   /**
    * Creates a table row decode error.
    *
-   * @param rawRows - The rows the node could not ABI-decode.
+   * @param page - The page as the node returned it.
    */
-  constructor(rawRows: ContractTableRawRow[]) {
+  constructor(page: GetTableRowsResponse<unknown, unknown>) {
     super(
-      `No decoded table row matched, and the node could not ABI-decode ${rawRows.length} row(s) read`
+      `The node could not ABI-decode ${page.rows.filter(isString).length} of ${page.rows.length} table row(s) and returned them as hex`
     )
     this.name = "ContractTableRowDecodeError"
-    this.rawRows = rawRows
+    this.page = page
+  }
+}
+
+/**
+ * Thrown when an untyped caller passes `json` to a typed table read, which
+ * always reads ABI-decoded rows.
+ */
+export class ContractTableJsonOptionError extends Error {
+  /** Creates a table `json` option error. */
+  constructor() {
+    super(
+      "Typed table reads take no json option; read hex rows with client.v1.chain.get_table_rows"
+    )
+    this.name = "ContractTableJsonOptionError"
   }
 }
 
@@ -218,62 +198,36 @@ export function buildContractAction<TData>(
 }
 
 /**
- * Applies a table's JSON row decoder to one ABI-decoded `get_table_rows` page.
- * For a struct-row table, a hex string row is one the node could not
- * ABI-decode: it goes to `raw_rows` with its payer, and every other row
- * reaches `deserialize`, its payer staying aligned in `ram_payers`. For any
- * other table, every row reaches `deserialize`. The page's `more` and
- * `next_key` are kept as returned.
+ * Throws `ContractTableJsonOptionError` when typed table-read options carry
+ * `json`, which only an untyped caller can pass.
  *
- * @param page - One page as `get_table_rows` returned it for a `json: true` read.
- * @param deserialize - Decoder for one ABI-decoded JSON row.
- * @param structRows - True when the table's ABI row type is a struct.
- * @returns The page with its decoded rows and their payers in `rows` and
- *   `ram_payers`, and its undecoded rows in `raw_rows`.
+ * @param options - Options passed to a typed table read.
  */
-export function deserializeTableRows<Index, TWire, TRow>(
-  page: GetTableRowsResponse<Index, TWire>,
-  deserialize: ContractTableDeserializer<TRow, TWire>,
-  structRows: boolean
-): ContractTableRowsResponse<Index, TRow> {
-  const { rows, ram_payers } = page,
-    isRawRow = (row: TWire): row is TWire & string =>
-      structRows && ChainAPI.isBinaryTableValue(row),
-    isDecodedAt = (_value: unknown, index: number) => !isRawRow(rows[index])
-
-  return {
-    ...page,
-    rows: rows.filter(isDecodedAt).map(row => deserialize(row)),
-    ram_payers: ram_payers?.filter(isDecodedAt),
-    raw_rows: rows.flatMap((row, index) =>
-      isRawRow(row) ? [{ hex: row, payer: ram_payers?.[index] }] : []
-    )
+export function assertNoTableJsonOption(options: object): void {
+  if (Object.hasOwn(options, ContractTableBoundField.json)) {
+    throw new ContractTableJsonOptionError()
   }
 }
 
 /**
- * Finds the row a table lookup asks for. A lookup that matches no decoded row
- * but read rows the node could not ABI-decode cannot report the row absent,
- * since one of those rows may be it.
+ * Applies a table's JSON row decoder to every row of one `get_table_rows` page
+ * read with `json: true`. Every typed table's ABI row type is a struct, so a
+ * string row is one the node could not ABI-decode and returned as hex.
  *
- * @param read - The decoded and undecoded rows the lookup read.
- * @param predicate - Selects the row looked for; by default, the first row.
- * @returns The first decoded row matching `predicate`, as is even when falsy,
- *   or null when none matches and `read.raw_rows` is empty.
- * @throws ContractTableRowDecodeError when no decoded row matches and
- *   `read.raw_rows` is not empty.
+ * @param page - One page as `get_table_rows` returned it for a `json: true` read.
+ * @param deserialize - Decoder for one ABI-decoded JSON row.
+ * @returns The page with its decoded rows; `more`, `next_key` and
+ *   `ram_payers` as returned.
+ * @throws ContractTableRowDecodeError carrying the page when a row is a string.
  */
-export function findTableRow<TRow>(
-  read: ContractTableRows<TRow>,
-  predicate: (row: TRow) => boolean = stubTrue
-): TRow {
-  const { rows, raw_rows } = read,
-    index = rows.findIndex(row => predicate(row))
-
-  if (index < 0 && raw_rows.length > 0) {
-    throw new ContractTableRowDecodeError(raw_rows)
+export function deserializeTableRows<Index, TWire, TRow>(
+  page: GetTableRowsResponse<Index, TWire>,
+  deserialize: ContractTableDeserializer<TRow, TWire>
+): GetTableRowsResponse<Index, TRow> {
+  if (page.rows.some(isString)) {
+    throw new ContractTableRowDecodeError(page)
   }
-  return index < 0 ? null : rows[index]
+  return { ...page, rows: page.rows.map(row => deserialize(row)) }
 }
 
 /** Typed table reader for one contract table. */
@@ -294,39 +248,39 @@ export class ContractTableClient<TRow> {
 
   /**
    * Reads ABI-decoded rows from this table, returning the generated row type.
-   * The descriptor's `deserialize`, when set, decodes each row the node
-   * ABI-decoded. For a `structRows` table, a row the node returned as hex is
-   * returned in `raw_rows` with its payer.
+   * The descriptor's `deserialize`, when set, decodes each row. Throws
+   * `ContractTableRowDecodeError` when the page holds a row the node could not
+   * ABI-decode, and `ContractTableJsonOptionError` when given `json`.
    */
   async rows<Index = TableIndexType | string>(
     options: ContractTableRowsOptions<Index> = {}
-  ): Promise<ContractTableRowsResponse<Index, TRow>> {
+  ): Promise<GetTableRowsResponse<Index, TRow>> {
+    assertNoTableJsonOption(options)
     const page = (await this.contractClient.client.v1.chain.get_table_rows({
         code: this.contractClient.contract,
         table: this.descriptor.name,
         scope: this.contractClient.contract,
-        ...options,
-        json: true
+        json: true,
+        ...options
       } as any)) as GetTableRowsResponse<Index, unknown>,
-      { deserialize = identity, structRows = false } = this.descriptor
+      { deserialize = identity } = this.descriptor
 
-    return deserializeTableRows(page, deserialize, structRows)
+    return deserializeTableRows(page, deserialize)
   }
 
   /**
-   * Reads the first decoded row from this table, as is even when it is falsy,
-   * or null when the page holds no row. Throws `ContractTableRowDecodeError`
-   * when the page holds only rows the node could not ABI-decode.
+   * Reads the first row from this table, as is even when it is falsy, or null
+   * when the page holds no row.
    */
   async first<Index = TableIndexType | string>(
     options: ContractTableRowsOptions<Index> = {}
   ): Promise<TRow | null> {
-    return findTableRow(
-      await this.rows({
-        ...options,
-        limit: options.limit || 1
-      })
-    )
+    const result = await this.rows({
+      ...options,
+      limit: options.limit || 1
+    })
+
+    return result.rows.length > 0 ? result.rows[0] : null
   }
 
   /** Lists scopes that currently contain rows for this table. */

@@ -1,5 +1,6 @@
 import { arrayify } from "@ethersproject/bytes"
 import { computeAddress } from "@ethersproject/transactions"
+import lodash from "lodash"
 
 import {
   Action,
@@ -13,6 +14,8 @@ import {
   SysioContracts,
   UInt64
 } from "@wireio/sdk-core"
+
+const { identity } = lodash
 
 const { SysioContractName } = SysioContracts
 
@@ -592,7 +595,6 @@ describe("system contract table rows", () => {
 
     expect(result).toEqual({
       rows: [{ current_epoch_index: 7 }, { is_paused: true }],
-      raw_rows: [],
       more: true,
       next_key: "8",
       ram_payers: ["alice", "bob"]
@@ -609,21 +611,20 @@ describe("system contract table rows", () => {
     expect((await msgch.tables.outqueue.query()).rows[0]).toBe(row)
   })
 
-  test("requests ABI-decoded rows even when an untyped caller passes json: false", async () => {
-    const api = createMockApi(["00ff"]),
+  test("rejects a json option from an untyped caller without reading", async () => {
+    const api = createMockApi([epochLogWireRow(41, 1)]),
       system = contracts.sysio.getSysioContract(SysioContractName.system, {
         client: api
       }),
       untyped: object = { json: false }
 
-    await expect(system.tables.epochlog.query(untyped)).resolves.toEqual({
-      rows: [],
-      raw_rows: [{ hex: "00ff" }],
-      more: false
-    })
-    expect(api.v1.chain.get_table_rows).toHaveBeenCalledWith(
-      expect.objectContaining({ json: true })
+    await expect(system.tables.epochlog.query(untyped)).rejects.toThrow(
+      contracts.ContractTableJsonOptionError
     )
+    await expect(system.tables.epochlog.first(untyped)).rejects.toThrow(
+      /client\.v1\.chain\.get_table_rows/
+    )
+    expect(api.v1.chain.get_table_rows).not.toHaveBeenCalled()
   })
 
   test("rejects a value that is not an ABI bool encoding, naming the field", async () => {
@@ -666,11 +667,14 @@ describe("system contract table rows", () => {
       nextKey: String(Name.from(UInt64.from(45)))
     }
   ])(
-    "returns the undecoded rows of a mixed $format page in raw_rows with their payers, in page order, with the page cursor",
+    "throws a decode error carrying a mixed $format page, its payers and its cursor as returned",
     async ({ format, wrap, cursor, nextKey }) => {
-      const complete = epochLogWireRow(41, 1),
-        incomplete = epochLogWireRow(43, 0),
-        values = [complete, UndecodedEpochLogValue, incomplete, ""],
+      const values = [
+          epochLogWireRow(41, 1),
+          UndecodedEpochLogValue,
+          epochLogWireRow(43, 0),
+          ""
+        ],
         call = jest.fn(async () => ({
           status: 200,
           headers: {},
@@ -680,26 +684,20 @@ describe("system contract table rows", () => {
         system = contracts.sysio.getSysioContract(SysioContractName.system, {
           client: new APIClient({ provider: { call }, tableRowsFormat: format })
         }),
-        page = await system.tables.epochlog.query({ show_payer: true })
+        error = await system.tables.epochlog
+          .query({ show_payer: true })
+          .then(() => null, identity<contracts.ContractTableRowDecodeError>)
 
-      expect(page.rows).toEqual([
-        { ...complete, batch_history_complete: true },
-        { ...incomplete, batch_history_complete: false }
-      ])
-      expect(page.ram_payers.map(String)).toEqual(["alice", "carol"])
-      expect(
-        page.raw_rows.map(({ hex, payer }) => [hex, String(payer)])
-      ).toEqual([
-        [UndecodedEpochLogValue, "bob"],
-        ["", "dave"]
-      ])
-      expect(page.more).toBe(true)
-      expect(String(page.next_key)).toBe(nextKey)
+      expect(error).toBeInstanceOf(contracts.ContractTableRowDecodeError)
+      expect(error.page.rows).toEqual(values)
+      expect(error.page.ram_payers.map(String)).toEqual(PagePayers)
+      expect(error.page.more).toBe(true)
+      expect(String(error.page.next_key)).toBe(nextKey)
       expect(call).toHaveBeenCalledTimes(1)
     }
   )
 
-  test("returns null from first() for an empty page and a decode error for a page with no decoded row", async () => {
+  test("returns null from first() for an empty page and throws the decode error for an undecoded row", async () => {
     const undecoded = contracts.sysio.getSysioContract(
         SysioContractName.system,
         { client: createMockApi([""]) }

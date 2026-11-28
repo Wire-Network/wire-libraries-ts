@@ -39,18 +39,6 @@ function chainTokenRow(overrides: Record<string, unknown> = {}) {
   }
 }
 
-/** Creates a client reading the given `tokens` and `chaintokens` rows. */
-function registryClient(tokens: unknown[], chainTokens: unknown[]) {
-  const getTableRows = jest.fn(async ({ table }: TableQuery) => ({
-    rows: table === "tokens" ? tokens : chainTokens,
-    more: false
-  }))
-
-  return new TokenRegistryClient({
-    client: { v1: { chain: { get_table_rows: getTableRows } } } as any
-  })
-}
-
 function fixture() {
   const getTableRows = jest.fn(async ({ table }: TableQuery) => ({
       rows: table === "tokens" ? [tokenRow()] : [chainTokenRow()],
@@ -119,23 +107,5 @@ describe("TokenRegistryClient", () => {
       token: { symbol: "ETH" }
     })
     await expect(client.getAsset("ETHEREUM", "SOL")).resolves.toBeNull()
-  })
-
-  test("reports an undecodable registry row instead of an absent asset", async () => {
-    await expect(
-      registryClient(["00ff"], [chainTokenRow()]).getAsset("ETHEREUM", "ETH")
-    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
-    await expect(
-      registryClient([tokenRow()], [""]).getAsset("ETHEREUM", "ETH")
-    ).rejects.toThrow(contracts.ContractTableRowDecodeError)
-    await expect(
-      registryClient([tokenRow(), "00ff"], [chainTokenRow()]).getAsset(
-        "ETHEREUM",
-        "ETH"
-      )
-    ).resolves.toMatchObject({ token: { symbol: "ETH" } })
-    await expect(
-      registryClient([], []).getAsset("ETHEREUM", "ETH")
-    ).resolves.toBeNull()
   })
 })

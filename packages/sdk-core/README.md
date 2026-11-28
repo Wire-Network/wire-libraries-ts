@@ -98,15 +98,13 @@ embedded-key representation.
 
 ## Read state and use domain clients
 
-`tables.<name>.query(options)` returns ABI-decoded rows and pagination
-metadata; `ram_payers` aligns with `rows`, and each row the node could not
-ABI-decode is in `raw_rows` as its hex with its payer. `first` returns the first
-decoded row or `null` for an empty page. When no decoded row matches but the
-read returned undecoded rows, `first` and domain lookups such as
-`chains.ChainsClient.getChain` throw `ContractTableRowDecodeError` instead of
-reporting the row absent. Typed reads always request ABI decoding; read hex rows
-with `client.v1.chain.get_table_rows`. Set the correct scope and key bounds, and
-follow pagination when reading a table rather than one exact key.
+`tables.<name>.query(options)` returns ABI-decoded rows, with ABI `bool` fields
+as booleans, and pagination metadata; `first` returns the first row or `null`
+for an empty page. A page holding a row the node could not ABI-decode throws
+`ContractTableRowDecodeError`, which carries the page. Typed reads take no
+`json` option; read hex rows with `client.v1.chain.get_table_rows`. Set the
+correct scope and key bounds, and follow pagination when reading a table rather
+than one exact key.
 
 | API under `contracts.sysio`                              | Purpose                                                    |
 | -------------------------------------------------------- | ---------------------------------------------------------- |
