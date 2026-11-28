@@ -1,8 +1,4 @@
-import lodash from "lodash"
-
 import { API, contracts, Name, SysioContracts } from "@wireio/sdk-core"
-
-const { identity } = lodash
 
 interface ProposalContractActions {
   approve: SysioContracts.SysioMsigApproveAction
@@ -14,6 +10,10 @@ interface ProposalContractTables {
 
 interface FlagContractTables {
   flag: boolean
+}
+
+interface NoteContractTables {
+  note: string
 }
 
 /** Minimal fixture for the standalone descriptor-backed contract client. */
@@ -165,51 +165,69 @@ describe("generic contract client", () => {
     ])
   })
 
-  test("throws a decode error carrying the page as returned when a row is undecoded", async () => {
-    const page = {
-        rows: [{ code: "WIRE", is_depot: 1, active: 1 }, "0a1b"],
-        more: true,
-        next_key: "TRON",
-        ram_payers: ["alice", "bob"]
+  test("passes the string rows of a scalar table to its descriptor's decoder", async () => {
+    const deserialize = jest.fn((row: unknown) => String(row).toUpperCase()),
+      descriptor: contracts.ContractDescriptor<
+        ProposalContractActions,
+        NoteContractTables
+      > = {
+        account: "sysio.msig",
+        actions: ProposalContractDescriptor.actions,
+        tables: { note: { name: "note", rowType: null, deserialize } }
       },
-      api = mockApi(),
       client = contracts.createContractClient({
-        client: api,
-        descriptor: contracts.sysio.chains.descriptor
+        client: mockApi(["tea", "cafe"]),
+        descriptor
       })
-    api.v1.chain.get_table_rows.mockResolvedValue(page)
 
-    const error = await client.tables.chains
-      .rows({ show_payer: true })
-      .then(() => null, identity<contracts.ContractTableRowDecodeError>)
-
-    expect(error).toBeInstanceOf(contracts.ContractTableRowDecodeError)
-    expect(error.name).toBe("ContractTableRowDecodeError")
-    expect(error.page).toBe(page)
-    expect(error.message).toMatch(/1 of 2 table row/)
-    await expect(client.tables.chains.first()).rejects.toThrow(
-      contracts.ContractTableRowDecodeError
-    )
+    await expect(client.tables.note.rows()).resolves.toEqual({
+      rows: ["TEA", "CAFE"],
+      more: false
+    })
+    await expect(client.tables.note.first()).resolves.toBe("TEA")
+    expect(deserialize).toHaveBeenCalledWith("tea")
+    expect(deserialize).toHaveBeenCalledWith("cafe")
   })
 
-  test("rejects a json option from an untyped caller without reading", async () => {
+  test("reads ABI-decoded rows with an explicit json: true", async () => {
+    const row = { proposal_name: "upgrade1" },
+      api = mockApi([row]),
+      client = contracts.createContractClient({
+        client: api,
+        descriptor: ProposalContractDescriptor
+      }),
+      request = { code: "sysio.msig", table: "proposal", scope: "sysio.msig" }
+
+    await expect(
+      client.tables.proposal.rows({ json: true, limit: 5 })
+    ).resolves.toEqual({ rows: [row], more: false })
+    await expect(client.tables.proposal.first({ json: true })).resolves.toEqual(
+      row
+    )
+    await expect(
+      client.tables.proposal.rows({ json: undefined })
+    ).resolves.toEqual({ rows: [row], more: false })
+    expect(api.v1.chain.get_table_rows.mock.calls).toEqual([
+      [{ ...request, json: true, limit: 5 }],
+      [{ ...request, json: true, limit: 1 }],
+      [{ ...request, json: true }]
+    ])
+  })
+
+  test("refuses json: false from an untyped caller without reading", async () => {
     const api = mockApi([{ proposal_name: "upgrade1" }]),
       client = contracts.createContractClient({
         client: api,
         descriptor: ProposalContractDescriptor
       }),
-      binary: object = { json: false },
-      decoded: object = { json: true }
+      binary: object = { json: false }
 
     await expect(client.tables.proposal.rows(binary)).rejects.toThrow(
       contracts.ContractTableJsonOptionError
     )
-    await expect(client.tables.proposal.rows(decoded)).rejects.toThrow(
-      /client\.v1\.chain\.get_table_rows/
+    await expect(client.tables.proposal.first(binary)).rejects.toThrow(
+      /json: true.*client\.v1\.chain\.get_table_rows/
     )
-    await expect(client.tables.proposal.first(binary)).rejects.toMatchObject({
-      name: "ContractTableJsonOptionError"
-    })
     expect(api.v1.chain.get_table_rows).not.toHaveBeenCalled()
   })
 
@@ -256,21 +274,15 @@ describe("deserializeTableRows", () => {
     })
   })
 
-  test("throws a decode error carrying the page when any row is a string", () => {
-    const deserialize = jest.fn(identity),
-      page: API.v1.GetTableRowsResponse<string, unknown> = {
-        rows: [{ id: 1 }, "00ff", ""],
-        more: true,
-        next_key: "3"
-      }
+  test("decodes string rows like any other row", () => {
+    const page: API.v1.GetTableRowsResponse<string, string> = {
+      rows: ["tea", "cafe", ""],
+      more: false
+    }
 
-    expect(() => contracts.deserializeTableRows(page, deserialize)).toThrow(
-      expect.objectContaining({
-        name: "ContractTableRowDecodeError",
-        message: expect.stringMatching(/2 of 3 table row/),
-        page
-      })
-    )
-    expect(deserialize).not.toHaveBeenCalled()
+    expect(contracts.deserializeTableRows(page, row => row.length)).toEqual({
+      rows: [3, 4, 0],
+      more: false
+    })
   })
 })

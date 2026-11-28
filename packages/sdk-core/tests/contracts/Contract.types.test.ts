@@ -3,7 +3,7 @@ import ts from "typescript"
 
 /** Check published declarations without the repository's non-strict path aliases. */
 test.each(["cjs", "esm"])(
-  "%s declarations type decoded table rows apart from wire rows, and typed reads take no json option",
+  "%s declarations type decoded table rows apart from wire rows, and typed reads take only json: true",
   format => {
     const filename = resolve(__dirname, "table-rows-consumer.ts")
     const source = `
@@ -49,13 +49,17 @@ test.each(["cjs", "esm"])(
         const complete: boolean[] = (await epochlog.query()).rows.map(
           row => row.batch_history_complete
         )
-        // @ts-expect-error Typed reads take no json option.
-        await table.rows({ json: false })
-        // @ts-expect-error Typed reads take no json option.
+        await table.rows({ json: true })
         await table.first({ json: true })
-        // @ts-expect-error Typed reads take no json option.
+        await epochlog.query({ json: true })
+        await epochlog.first({ json: true })
+        // @ts-expect-error Typed reads refuse json: false.
+        await table.rows({ json: false })
+        // @ts-expect-error Typed reads refuse json: false.
+        await table.first({ json: false })
+        // @ts-expect-error Typed reads refuse json: false.
         await epochlog.query({ json: false })
-        // @ts-expect-error Typed reads take no json option.
+        // @ts-expect-error Typed reads refuse json: false.
         await epochlog.first({ json: false })
         return [...tableFlags.map(flag => flag.active), ...complete]
       }

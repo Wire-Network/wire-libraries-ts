@@ -1,3 +1,5 @@
+import { isString } from "@wireio/shared"
+
 import type { APIClient } from "../../api/Client.js"
 import type { TransactionExtraOptions } from "../../api/Types.js"
 import type {
@@ -17,7 +19,8 @@ import {
   type SysioContractMapping
 } from "../../types/SysioContractTypes.js"
 import {
-  assertNoTableJsonOption,
+  assertTableJsonOption,
+  ContractTableRowDecodeError,
   deserializeTableRows,
   type ContractBuildActionOptions,
   type ContractPermissionLevel,
@@ -131,7 +134,8 @@ export interface SysioTableQuery<
    * Rows carry their declared types: ABI `bool` fields, which the node
    * encodes as `0`/`1`, are returned as booleans. Throws
    * `ContractTableRowDecodeError` when the page holds a row the node could not
-   * ABI-decode, and `ContractTableJsonOptionError` when given `json`.
+   * ABI-decode, and `ContractTableJsonOptionError` when given a `json` value
+   * other than `true`.
    */
   query<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
@@ -311,15 +315,20 @@ function createTableQuery<
   const query = async <Index = TableIndexType | string>(
       options: ContractTableRowsOptions<Index> = {}
     ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>> => {
-      assertNoTableJsonOption(options)
+      assertTableJsonOption(options)
       const page = (await assertClient(client).v1.chain.get_table_rows({
         code: account,
         table: tableName,
         scope: account,
-        json: true,
-        ...options
+        ...options,
+        json: true
       } as any)) as GetTableRowsResponse<Index, unknown>
 
+      // Every generated table's row is a struct, so a string row is one the
+      // node could not ABI-decode and returned as hex.
+      if (page.rows.some(isString)) {
+        throw new ContractTableRowDecodeError(page)
+      }
       return deserializeTableRows(page, row =>
         normalizeSysioTableRow(name, tableName, row)
       )

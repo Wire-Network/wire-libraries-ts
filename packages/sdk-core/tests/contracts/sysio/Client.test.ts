@@ -611,7 +611,29 @@ describe("system contract table rows", () => {
     expect((await msgch.tables.outqueue.query()).rows[0]).toBe(row)
   })
 
-  test("rejects a json option from an untyped caller without reading", async () => {
+  test("reads decoded rows with an explicit json: true", async () => {
+    const api = createMockApi([epochLogWireRow(41, 1)]),
+      system = contracts.sysio.getSysioContract(SysioContractName.system, {
+        client: api
+      })
+
+    await expect(
+      system.tables.epochlog.query({ json: true, limit: 5 })
+    ).resolves.toMatchObject({ rows: [{ batch_history_complete: true }] })
+    await expect(
+      system.tables.epochlog.first({ json: true })
+    ).resolves.toMatchObject({ batch_history_complete: true })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledWith({
+      code: "sysio",
+      table: "epochlog",
+      scope: "sysio",
+      json: true,
+      limit: 5
+    })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledTimes(2)
+  })
+
+  test("refuses json: false from an untyped caller without reading", async () => {
     const api = createMockApi([epochLogWireRow(41, 1)]),
       system = contracts.sysio.getSysioContract(SysioContractName.system, {
         client: api
@@ -622,7 +644,7 @@ describe("system contract table rows", () => {
       contracts.ContractTableJsonOptionError
     )
     await expect(system.tables.epochlog.first(untyped)).rejects.toThrow(
-      /client\.v1\.chain\.get_table_rows/
+      /json: true.*client\.v1\.chain\.get_table_rows/
     )
     expect(api.v1.chain.get_table_rows).not.toHaveBeenCalled()
   })
