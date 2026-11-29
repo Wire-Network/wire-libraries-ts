@@ -1,5 +1,27 @@
+import { ed25519 } from "@noble/curves/ed25519.js"
+
 import { PrivateKey } from "@wireio/sdk-core/chain/PrivateKey"
 import { KeyType } from "@wireio/sdk-core/chain/KeyType"
+
+/**
+ * The fixed vectors wire-sysio's clio tests import (tests/clio_em_key_test.py,
+ * tests/clio_system_createlink_test.py): EM is the EIP-155 example secret 0x46 * 32,
+ * ED is the ed25519 seed 0x01..0x20.
+ */
+const EthereumSecret = new Uint8Array(32).fill(0x46),
+  EthereumPrivateKey =
+    "PVT_EM_0x4646464646464646464646464646464646464646464646464646464646464646",
+  EthereumPublicKey =
+    "PUB_EM_024bc2a31265153f07e70e0bab08724e6b85e217f8cd628ceb62974247bb493382",
+  SolanaSeed = Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+  SolanaPrivateKey =
+    "PVT_ED_2Ana1pUpv2ZbMVkwF5FXapYeBEjdxDatLn7nvJkhgTSdZd8hbDHTd21as7EAsg7ypityqfsw2pMQKJcVDVcAEsd",
+  SolanaPublicKey = "PUB_ED_9C6hybhQ6Aycep9jaUnP6uL9ZYvDjUp1aSkFWPUFJtpj"
+
+/** The 64-byte libsodium secret key (seed then public key) for `seed`. */
+function solanaSecretKey(seed: Uint8Array): Uint8Array {
+  return Uint8Array.from([...seed, ...ed25519.getPublicKey(seed)])
+}
 
 describe("PrivateKey", () => {
   describe("generate", () => {
@@ -183,6 +205,60 @@ describe("PrivateKey", () => {
       expect(() => PrivateKey.from("PVT_NOSEPARATOR")).toThrow(
         /Invalid PVT format/
       )
+    })
+  })
+
+  describe("libfc / clio string form", () => {
+    test("writes an EM key as PVT_EM_ and the 0x hex secret", () => {
+      const key = PrivateKey.regenerate(KeyType.EM, EthereumSecret)
+      expect(key.toString()).toBe(EthereumPrivateKey)
+      expect(key.toString()).toBe(`PVT_EM_${key.toNativeString()}`)
+    })
+
+    test("reads clio's EM key", () => {
+      const key = PrivateKey.from(EthereumPrivateKey)
+      expect(key.type).toBe(KeyType.EM)
+      expect(key.data.array).toEqual(EthereumSecret)
+      expect(key.toPublic().toString()).toBe(EthereumPublicKey)
+      expect(key.toString()).toBe(EthereumPrivateKey)
+    })
+
+    test("writes an ED key as PVT_ED_ and the base58 64-byte secret", () => {
+      const key = PrivateKey.regenerate(KeyType.ED, solanaSecretKey(SolanaSeed))
+      expect(key.toString()).toBe(SolanaPrivateKey)
+      expect(key.toString()).toBe(`PVT_ED_${key.toNativeString()}`)
+    })
+
+    test("reads clio's ED key", () => {
+      const key = PrivateKey.from(SolanaPrivateKey)
+      expect(key.type).toBe(KeyType.ED)
+      expect(key.data.array).toEqual(solanaSecretKey(SolanaSeed))
+      expect(key.toPublic().toString()).toBe(SolanaPublicKey)
+      expect(key.toString()).toBe(SolanaPrivateKey)
+    })
+
+    test("rejects an EM secret that is not 32 bytes of hex", () => {
+      expect(() => PrivateKey.from(EthereumPrivateKey.slice(0, -2))).toThrow(
+        /Invalid private key/
+      )
+      expect(() =>
+        PrivateKey.from(`${EthereumPrivateKey.slice(0, -1)}g`)
+      ).toThrow(/Invalid private key/)
+    })
+
+    test("rejects an ED secret that is not 64 bytes of base58", () => {
+      expect(() => PrivateKey.from(SolanaPrivateKey.slice(0, -1))).toThrow(
+        /Invalid private key/
+      )
+      expect(() =>
+        PrivateKey.from(`${SolanaPrivateKey.slice(0, -1)}0`)
+      ).toThrow(/Invalid private key/)
+    })
+
+    test("rejects a private key type libfc has no string form for", () => {
+      expect(() =>
+        PrivateKey.from(`PVT_WA_${SolanaPrivateKey.slice("PVT_ED_".length)}`)
+      ).toThrow(/Unsupported private key type WA/)
     })
   })
 })
