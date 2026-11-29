@@ -3261,11 +3261,35 @@ export interface SysioSystemAddnodeownerAction {
   tier: number
 }
 
+/** sysio.system::auth_sponsor_config (type) */
+export interface SysioSystemAuthSponsorConfigType {
+  max_permissions: number
+  max_links: number
+  max_total_bytes?: number | string | null
+}
+
+/** sysio.system::auth_sponsor_state (type) */
+export interface SysioSystemAuthSponsorStateType {
+  total_bytes: number | string
+}
+
+/** sysio.system::auth_sponsorship (type) */
+export interface SysioSystemAuthSponsorshipType {
+  account: string
+  permissions: SysioSystemSponsoredPermissionType[]
+  links: SysioSystemSponsoredLinkType[]
+}
+
 /** sysio.system::authority (type) */
 export interface SysioSystemAuthorityType {
   threshold: number
   keys: SysioSystemKeyWeightType[]
   accounts: SysioSystemPermissionLevelWeightType[]
+}
+
+/** sysio.system::authspons_key (type) */
+export interface SysioSystemAuthsponsKeyType {
+  account: number | string
 }
 
 /** sysio.system::batch_epoch (type) */
@@ -3289,13 +3313,6 @@ export interface SysioSystemBlockHeaderType {
   action_mroot: string
   schedule_version: number
   new_producers?: SysioSystemProducerScheduleType | null
-}
-
-/** sysio.system::block_info_record (type) */
-export interface SysioSystemBlockInfoRecordType {
-  version: number
-  block_height: number
-  block_timestamp: string
 }
 
 /** sysio.system::block_signing_authority_v0 (type) */
@@ -3324,11 +3341,6 @@ export interface SysioSystemBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
-}
-
-/** sysio.system::blockinfo_key (type) */
-export interface SysioSystemBlockinfoKeyType {
-  block_height: number | string
 }
 
 /** sysio.system::claimnodedis (action) */
@@ -3365,11 +3377,6 @@ export interface SysioSystemDeleteauthAction {
 export interface SysioSystemDelfinkeyAction {
   finalizer_name: string
   finalizer_key: string
-}
-
-/** sysio.system::delsnapprov (action) */
-export interface SysioSystemDelsnapprovAction {
-  producer: string
 }
 
 /** sysio.system::emission_config (type) */
@@ -3697,12 +3704,6 @@ export interface SysioSystemRegproducer2Action {
   location: number
 }
 
-/** sysio.system::regsnapprov (action) */
-export interface SysioSystemRegsnapprovAction {
-  producer: string
-  snap_account: string
-}
-
 /** sysio.system::rmvproducer (action) */
 export interface SysioSystemRmvproducerAction {
   producer: string
@@ -3739,6 +3740,13 @@ export interface SysioSystemSetalimitsAction {
   ram_bytes: number | string
   net_weight: number | string
   cpu_weight: number | string
+}
+
+/** sysio.system::setauthspon (action) */
+export interface SysioSystemSetauthsponAction {
+  max_permissions: number
+  max_links: number
+  max_total_bytes?: number | string | null
 }
 
 /** sysio.system::setcode (action) */
@@ -3803,17 +3811,6 @@ export interface SysioSystemSnapConfigType {
   block_spacing: number
 }
 
-/** sysio.system::snap_provider (type) */
-export interface SysioSystemSnapProviderType {
-  snap_account: string
-  producer: string
-}
-
-/** sysio.system::snap_provider_key_t (type) */
-export interface SysioSystemSnapProviderKeyTType {
-  snap_account: number | string
-}
-
 /** sysio.system::snap_record (type) */
 export interface SysioSystemSnapRecordType {
   block_num: number
@@ -3839,6 +3836,18 @@ export interface SysioSystemSnapVoteType {
 /** sysio.system::snap_vote_key_t (type) */
 export interface SysioSystemSnapVoteKeyTType {
   id: number | string
+}
+
+/** sysio.system::sponsored_link (type) */
+export interface SysioSystemSponsoredLinkType {
+  code: string
+  type: string
+}
+
+/** sysio.system::sponsored_permission (type) */
+export interface SysioSystemSponsoredPermissionType {
+  permission: string
+  bytes: number
 }
 
 /** sysio.system::sysio_global_state (type) */
@@ -3896,7 +3905,7 @@ export interface SysioSystemViewnodedistAction {
 
 /** sysio.system::votesnaphash (action) */
 export interface SysioSystemVotesnaphashAction {
-  snap_account: string
+  producer: string
   block_id: string
   snapshot_hash: string
 }
@@ -3904,6 +3913,18 @@ export interface SysioSystemVotesnaphashAction {
 /** sysio.system::wasmcfg (action) */
 export interface SysioSystemWasmcfgAction {
   settings: string
+}
+
+/** sysio.system::block_info_record (type) */
+export interface SysioSystemBlockInfoRecordType {
+  version: number
+  block_height: number
+  block_timestamp: string
+}
+
+/** sysio.system::blockinfo_key (type) */
+export interface SysioSystemBlockinfoKeyType {
+  block_height: number | string
 }
 
 /** sysio.system::limit_auth_change (type) */
@@ -4018,7 +4039,6 @@ export interface SysioSystemContract {
     claimpay: SysioSystemClaimpayAction
     deleteauth: SysioSystemDeleteauthAction
     delfinkey: SysioSystemDelfinkeyAction
-    delsnapprov: SysioSystemDelsnapprovAction
     getsnaphash: SysioSystemGetsnaphashAction
     init: SysioSystemInitAction
     initt5: SysioSystemInitt5Action
@@ -4031,13 +4051,13 @@ export interface SysioSystemContract {
     regfinkey: SysioSystemRegfinkeyAction
     regproducer: SysioSystemRegproducerAction
     regproducer2: SysioSystemRegproducer2Action
-    regsnapprov: SysioSystemRegsnapprovAction
     rmvproducer: SysioSystemRmvproducerAction
     setabi: SysioSystemSetabiAction
     setacctcpu: SysioSystemSetacctcpuAction
     setacctnet: SysioSystemSetacctnetAction
     setacctram: SysioSystemSetacctramAction
     setalimits: SysioSystemSetalimitsAction
+    setauthspon: SysioSystemSetauthsponAction
     setcode: SysioSystemSetcodeAction
     setemitcfg: SysioSystemSetemitcfgAction
     setinittime: SysioSystemSetinittimeAction
@@ -4066,8 +4086,10 @@ export interface SysioSystemContract {
   }
   tables: {
     abihash: SysioSystemAbiHashType
+    authsponcfg: SysioSystemAuthSponsorConfigType
+    authspons: SysioSystemAuthSponsorshipType
+    authsponst: SysioSystemAuthSponsorStateType
     batchepochs: SysioSystemBatchEpochType
-    blockinfo: SysioSystemBlockInfoRecordType
     codehash: SysioSystemCodeHashType
     emissionmngr: SysioSystemEmissionStateType
     emitcfg: SysioSystemEmissionConfigType
@@ -4086,10 +4108,10 @@ export interface SysioSystemContract {
     prodstate: SysioSystemProducerRuntimeStateType
     producers: SysioSystemProducerInfoType
     snapconfig: SysioSystemSnapConfigType
-    snapprovs: SysioSystemSnapProviderType
     snaprecords: SysioSystemSnapRecordType
     snapvotes: SysioSystemSnapVoteType
     t5state: SysioSystemT5StateType
+    blockinfo: SysioSystemBlockInfoRecordType
     limitauthchg: SysioSystemLimitAuthChangeType
     peerkeys: SysioSystemPeerKeyType
     subjexempt: SysioSystemSubjExemptType
@@ -4759,7 +4781,6 @@ export const SysioContractDefinitions: {
       "claimpay",
       "deleteauth",
       "delfinkey",
-      "delsnapprov",
       "getsnaphash",
       "init",
       "initt5",
@@ -4772,13 +4793,13 @@ export const SysioContractDefinitions: {
       "regfinkey",
       "regproducer",
       "regproducer2",
-      "regsnapprov",
       "rmvproducer",
       "setabi",
       "setacctcpu",
       "setacctnet",
       "setacctram",
       "setalimits",
+      "setauthspon",
       "setcode",
       "setemitcfg",
       "setinittime",
@@ -4807,8 +4828,10 @@ export const SysioContractDefinitions: {
     ],
     tables: [
       "abihash",
+      "authsponcfg",
+      "authspons",
+      "authsponst",
       "batchepochs",
-      "blockinfo",
       "codehash",
       "emissionmngr",
       "emitcfg",
@@ -4827,10 +4850,10 @@ export const SysioContractDefinitions: {
       "prodstate",
       "producers",
       "snapconfig",
-      "snapprovs",
       "snaprecords",
       "snapvotes",
       "t5state",
+      "blockinfo",
       "limitauthchg",
       "peerkeys",
       "subjexempt",
