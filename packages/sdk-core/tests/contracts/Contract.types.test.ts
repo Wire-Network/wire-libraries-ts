@@ -3,7 +3,7 @@ import ts from "typescript"
 
 /** Check published declarations without the repository's non-strict path aliases. */
 test.each(["cjs", "esm"])(
-  "%s declarations type decoded table rows apart from wire rows, and typed reads take only json: true",
+  "%s declarations type decoded table rows apart from wire rows, first() as nullable, and typed reads as taking only json: true",
   format => {
     const filename = resolve(__dirname, "table-rows-consumer.ts")
     const source = `
@@ -44,24 +44,32 @@ test.each(["cjs", "esm"])(
         const tableFlags: Flag[] = (await table.rows()).rows
         // @ts-expect-error first() resolves to null for an empty page.
         const firstFlag: Flag = await table.first()
-        const epochlog = getSysioContract(SysioContractName.system).tables
-          .epochlog
-        const complete: boolean[] = (await epochlog.query()).rows.map(
-          row => row.batch_history_complete
+        const epochstate = getSysioContract(SysioContractName.epoch).tables
+          .epochstate
+        const paused: boolean[] = (await epochstate.query()).rows.map(
+          row => row.is_paused
         )
+        // @ts-expect-error first() resolves to null for an empty page.
+        const firstPaused: boolean = (await epochstate.first()).is_paused
+        const state = await epochstate.first()
+        const checkedPaused: boolean = state !== null && state.is_paused
         await table.rows({ json: true })
         await table.first({ json: true })
-        await epochlog.query({ json: true })
-        await epochlog.first({ json: true })
+        await epochstate.query({ json: true })
+        await epochstate.first({ json: true })
         // @ts-expect-error Typed reads refuse json: false.
         await table.rows({ json: false })
         // @ts-expect-error Typed reads refuse json: false.
         await table.first({ json: false })
         // @ts-expect-error Typed reads refuse json: false.
-        await epochlog.query({ json: false })
+        await epochstate.query({ json: false })
         // @ts-expect-error Typed reads refuse json: false.
-        await epochlog.first({ json: false })
-        return [...tableFlags.map(flag => flag.active), ...complete]
+        await epochstate.first({ json: false })
+        return [
+          ...tableFlags.map(flag => flag.active),
+          ...paused,
+          checkedPaused
+        ]
       }
     `
     const options: ts.CompilerOptions = {

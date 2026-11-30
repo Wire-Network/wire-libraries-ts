@@ -152,7 +152,7 @@ export interface SysioTableQuery<
    */
   first<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
-  ): Promise<SysioTableRow<Name, TableName>>
+  ): Promise<SysioTableRow<Name, TableName> | null>
 
   /** Lists scopes containing rows for this table. */
   scopes(options?: ContractTableScopesOptions): Promise<string[]>

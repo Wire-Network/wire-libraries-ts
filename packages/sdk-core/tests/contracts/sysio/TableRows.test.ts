@@ -89,13 +89,11 @@ describe("normalizeSysioTableRow", () => {
       })
     })
     expect(
-      SysioContractDefinitions[SysioContractName.system].tableBooleans.epochlog
+      SysioContractDefinitions[SysioContractName.epoch].tableBooleans.epochstate
     ).toEqual({
       kind: SysioContracts.SysioBooleanDescriptorKind.struct,
       fields: {
-        batch_history_complete: {
-          kind: SysioContracts.SysioBooleanDescriptorKind.boolean
-        }
+        is_paused: { kind: SysioContracts.SysioBooleanDescriptorKind.boolean }
       }
     })
   })
