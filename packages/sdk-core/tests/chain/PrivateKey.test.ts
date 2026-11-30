@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js"
 
+import { Base58 } from "@wireio/sdk-core/Base58"
 import { PrivateKey } from "@wireio/sdk-core/chain/PrivateKey"
 import { KeyType } from "@wireio/sdk-core/chain/KeyType"
 
@@ -16,7 +17,16 @@ const EthereumSecret = new Uint8Array(32).fill(0x46),
   SolanaSeed = Uint8Array.from({ length: 32 }, (_, index) => index + 1),
   SolanaPrivateKey =
     "PVT_ED_2Ana1pUpv2ZbMVkwF5FXapYeBEjdxDatLn7nvJkhgTSdZd8hbDHTd21as7EAsg7ypityqfsw2pMQKJcVDVcAEsd",
-  SolanaPublicKey = "PUB_ED_9C6hybhQ6Aycep9jaUnP6uL9ZYvDjUp1aSkFWPUFJtpj"
+  SolanaPublicKey = "PUB_ED_9C6hybhQ6Aycep9jaUnP6uL9ZYvDjUp1aSkFWPUFJtpj",
+  /** An EM secret whose first hex digit is 0, so libfc also reads it from 63 digits. */
+  PaddedEthereumSecret = Uint8Array.from([
+    0x0a,
+    ...new Uint8Array(31).fill(0xbc)
+  ]),
+  PaddedEthereumHex = `0a${"bc".repeat(31)}`,
+  PaddedEthereumPrivateKey = `PVT_EM_0x${PaddedEthereumHex}`,
+  /** Code units at or past the end of Base58's 8-bit lookup table. */
+  OutOfTableCharacters = ["\u00ff", "\u0100", "\u20ac", "\u{1f600}"]
 
 /** The 64-byte libsodium secret key (seed then public key) for `seed`. */
 function solanaSecretKey(seed: Uint8Array): Uint8Array {
@@ -246,6 +256,48 @@ describe("PrivateKey", () => {
       ).toThrow(/Invalid private key/)
     })
 
+    test("reads a 0X prefix as 0x and writes the canonical form", () => {
+      const key = PrivateKey.from(
+        EthereumPrivateKey.replace("PVT_EM_0x", "PVT_EM_0X")
+      )
+      expect(key.data.array).toEqual(EthereumSecret)
+      expect(key.toString()).toBe(EthereumPrivateKey)
+    })
+
+    test("reads uppercase EM hex digits and writes them lowercase", () => {
+      const key = PrivateKey.from(`PVT_EM_0X${PaddedEthereumHex.toUpperCase()}`)
+      expect(key.data.array).toEqual(PaddedEthereumSecret)
+      expect(key.toString()).toBe(PaddedEthereumPrivateKey)
+    })
+
+    test.each(["0x", "0X", ""])(
+      "left-pads a 63-digit EM secret after prefix %j to 32 bytes",
+      prefix => {
+        const key = PrivateKey.from(
+          `PVT_EM_${prefix}${PaddedEthereumHex.slice(1)}`
+        )
+        expect(key.data.array).toEqual(PaddedEthereumSecret)
+        expect(key.data.array).toEqual(
+          PrivateKey.from(PaddedEthereumPrivateKey).data.array
+        )
+        expect(key.toString()).toBe(PaddedEthereumPrivateKey)
+      }
+    )
+
+    test.each([
+      ["no digits", ""],
+      ["a bare 0x prefix", "0x"],
+      ["a bare 0X prefix", "0X"],
+      ["one digit", "0x4"],
+      ["62 digits", `0x${PaddedEthereumHex.slice(2)}`],
+      ["65 digits", `0x4${PaddedEthereumHex}`],
+      ["66 digits", `0x46${PaddedEthereumHex}`]
+    ])("rejects an EM payload of %s", (_, payload) => {
+      expect(() => PrivateKey.from(`PVT_EM_${payload}`)).toThrow(
+        /Invalid private key/
+      )
+    })
+
     test("rejects an ED secret that is not 64 bytes of base58", () => {
       expect(() => PrivateKey.from(SolanaPrivateKey.slice(0, -1))).toThrow(
         /Invalid private key/
@@ -254,6 +306,50 @@ describe("PrivateKey", () => {
         PrivateKey.from(`${SolanaPrivateKey.slice(0, -1)}0`)
       ).toThrow(/Invalid private key/)
     })
+
+    test("rejects an ED payload that decodes to 65 bytes", () => {
+      const payload = SolanaPrivateKey.slice("PVT_ED_".length)
+      ;[`PVT_ED_1${payload}`, `PVT_ED_${payload}zz`].forEach(encoded => {
+        expect(Base58.decode(encoded.slice("PVT_ED_".length)).length).toBe(65)
+        expect(() => PrivateKey.from(encoded)).toThrow(
+          /Invalid private key length for ED25519/
+        )
+      })
+    })
+
+    /**
+     * Regression: Base58 let a code unit past its lookup table through as a digit,
+     * so a malformed ED key could decode to 64 bytes and import as a different key.
+     */
+    test.each(OutOfTableCharacters)(
+      "rejects an ED key carrying the out-of-table character %j",
+      character => {
+        const middle = SolanaPrivateKey.length >> 1,
+          malformed = `${SolanaPrivateKey.slice(0, middle)}${character}${SolanaPrivateKey.slice(middle + 1)}`
+        expect(() => PrivateKey.from(malformed)).toThrow(Base58.DecodingError)
+        expect(() => PrivateKey.from(malformed)).toThrow(
+          expect.objectContaining({
+            code: Base58.ErrorCode.E_INVALID,
+            message: expect.stringMatching(/Invalid private key/)
+          })
+        )
+      }
+    )
+
+    /**
+     * The same characters could fail only the K1 checksum, which
+     * `ignoreChecksumError` skipped, importing the corrupted bytes.
+     */
+    test.each(OutOfTableCharacters)(
+      "rejects a K1 key carrying %j even when checksum errors are ignored",
+      character => {
+        const encoded = PrivateKey.generate(KeyType.K1).toString(),
+          malformed = `${encoded.slice(0, -1)}${character}`
+        expect(() => PrivateKey.fromString(malformed, true)).toThrow(
+          expect.objectContaining({ code: Base58.ErrorCode.E_INVALID })
+        )
+      }
+    )
 
     test("rejects a private key type libfc has no string form for", () => {
       expect(() =>
