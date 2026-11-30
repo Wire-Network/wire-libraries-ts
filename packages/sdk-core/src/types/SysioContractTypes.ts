@@ -2091,6 +2091,7 @@ export interface SysioOpregOpCountersType {
   next_withdraw_id: number | string
   next_dellog_id: number | string
   flush_resume_id: number | string
+  flush_sweep_epoch: number
 }
 
 /** sysio.opreg::operator_entry (type) */
