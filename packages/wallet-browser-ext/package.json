@@ -1,6 +1,6 @@
 {
   "name": "@wireio/wallet-browser-ext",
-  "version": "0.1.104",
+  "version": "0.1.105",
   "private": true,
   "types": "lib/esm/Types.d.ts",
   "main": "lib/cjs/Types.js",
