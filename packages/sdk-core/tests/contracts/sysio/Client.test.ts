@@ -505,10 +505,12 @@ function epochStateWireRow(currentEpochIndex: number, isPaused: unknown) {
     chain_code: 42,
     current_epoch_index: currentEpochIndex,
     current_epoch_start: "2026-11-20T00:00:00.000",
-    next_epoch_start: "2026-11-20T00:06:00.000",
+    traffic_since: "2026-11-20T00:00:00.000",
+    due_at: "2026-11-20T00:06:00.000",
     current_batch_op_group: 0,
     batch_op_groups: [["batchop.a"]],
-    is_paused: isPaused
+    is_paused: isPaused,
+    previous_group: []
   }
 }
 
