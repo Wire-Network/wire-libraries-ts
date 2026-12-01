@@ -57,6 +57,45 @@ describe("Sysio #662 native Andon interface", () => {
     expect(JSON.parse(JSON.stringify(decoded))).toEqual(row)
   })
 
+  test("encodes the account-creation cord's pull and clear like the custody cord's", () => {
+    const andon = contracts.sysio.getSysioContract(SysioContractName.andon)
+    const pull = Action.from(
+      andon.actions.pullacct.prepare(
+        { reason: PullReason },
+        { authorization: [`${AndonAccount}@pull`] }
+      ),
+      SysioAndonAbi
+    )
+    expect(pull.data.hexString).toBe(StringTestBytes)
+    expect(pull.authorization.map(String)).toEqual([`${AndonAccount}@pull`])
+    const clear = Action.from(
+      andon.actions.clearacct.prepare({ note: ClearNote }),
+      SysioAndonAbi
+    )
+    expect(clear.data.hexString).toBe(StringDoneBytes)
+    expect(clear.authorization).toEqual([])
+  })
+
+  test("round trips the account-creation cord row, which carries the cord fields", () => {
+    const row: SysioContracts.SysioAndonAccountCordStateType = {
+      pulled: true,
+      when: "2026-11-30T00:00:00.000",
+      reason: PullReason,
+      clears: 2
+    }
+    const encoded = Serializer.encode({
+      object: row,
+      abi: SysioAndonAbi,
+      type: "account_cord_state"
+    })
+    const decoded = Serializer.decode({
+      data: encoded,
+      abi: SysioAndonAbi,
+      type: "account_cord_state"
+    })
+    expect(JSON.parse(JSON.stringify(decoded))).toEqual(row)
+  })
+
   test("exposes exactly the producer action and table names", () => {
     const definition = SysioContractDefinitions[SysioContractName.andon]
     expect(definition.actions).toEqual(
