@@ -1,14 +1,21 @@
 import { arrayify } from "@ethersproject/bytes"
 import { computeAddress } from "@ethersproject/transactions"
+import lodash from "lodash"
 
 import {
   Action,
+  API,
+  APIClient,
   Bytes,
   contracts,
   KeyType,
+  Name,
   PrivateKey,
-  SysioContracts
+  SysioContracts,
+  UInt64
 } from "@wireio/sdk-core"
+
+const { identity } = lodash
 
 const { SysioContractName } = SysioContracts
 
@@ -470,5 +477,255 @@ describe("system contract proxy", () => {
     await expect(epoch.actions.advance.invoke({})).rejects.toThrow(
       "An APIClient is required to query or invoke a system contract."
     )
+  })
+})
+
+/** One `sysio.epoch::epochstate` row as the node's JSON encodes it: `is_paused` is 0 or 1. */
+function epochStateWireRow(currentEpochIndex: number, isPaused: unknown) {
+  return {
+    current_epoch_index: currentEpochIndex,
+    current_epoch_start: "2026-11-20T00:00:00.000",
+    next_epoch_start: "2026-11-20T00:06:00.000",
+    current_batch_op_group: 0,
+    batch_op_groups: [["batchop.a"]],
+    last_consensus_hash: "0".repeat(64),
+    is_paused: isPaused
+  }
+}
+
+/** An `outqueue` value the node could not ABI-decode, returned as the hex of its bytes. */
+const UndecodedOutqueueValue = "2a00000000000000"
+
+/** RAM payers of a four-row page, one per row. */
+const PagePayers = ["alice", "bob", "carol", "dave"]
+
+/** One endpoint table transport and the cursor it returns for a page. */
+interface TableTransportCase {
+  /** Transport the API client is configured for. */
+  format: API.v1.TableRowsFormat
+  /** Wraps one node row value in the transport's row envelope. */
+  wrap: (value: unknown, index: number) => unknown
+  /** `next_key` as the endpoint returns it. */
+  cursor: string
+  /** `next_key` as the API client returns it, in string form. */
+  nextKey: string
+}
+
+/** One `sysio.opreg::operators` row as the node's JSON encodes it, with nested action-log flags. */
+function operatorWireRow(isBootstrapped: number, successes: unknown[]) {
+  return {
+    account: "batchop.a",
+    type: "OPERATOR_TYPE_BATCH",
+    status: "OPERATOR_STATUS_ACTIVE",
+    is_bootstrapped: isBootstrapped,
+    balances: [],
+    registered_at: 1,
+    available_at: 1,
+    updated_at: 1,
+    terminated_at: 0,
+    status_reason: "",
+    recent_actions: successes.map((success, index) => ({
+      action: { action_type: "ACTION_TYPE_DEPOSIT" },
+      success,
+      timestamp: { value: index },
+      error_message: ""
+    }))
+  }
+}
+
+describe("system contract table rows", () => {
+  test("returns paused (1) and running (0) epochstate rows with a boolean flag", async () => {
+    const paused = epochStateWireRow(41, 1),
+      running = epochStateWireRow(42, 0),
+      epoch = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: createMockApi([paused, running])
+      }),
+      result = await epoch.tables.epochstate.query(),
+      rows: SysioContracts.SysioEpochEpochStateType[] = result.rows
+
+    expect(rows.map(row => row.is_paused)).toEqual([true, false])
+    expect(rows[0].is_paused === true).toBe(true)
+    expect(rows[1].is_paused === false).toBe(true)
+    expect(rows[0]).toEqual({ ...paused, is_paused: true })
+    expect(rows[1]).toEqual({ ...running, is_paused: false })
+    expect(paused.is_paused).toBe(1)
+    await expect(epoch.tables.epochstate.first()).resolves.toMatchObject({
+      is_paused: true
+    })
+  })
+
+  test("converts top-level and nested array bool fields of another table", async () => {
+    const opreg = contracts.sysio.getSysioContract(SysioContractName.opreg, {
+        client: createMockApi([
+          operatorWireRow(1, [1, 0]),
+          operatorWireRow(0, [])
+        ])
+      }),
+      rows: SysioContracts.SysioOpregOperatorEntryType[] = (
+        await opreg.tables.operators.rows()
+      ).rows
+
+    expect(rows.map(row => row.is_bootstrapped)).toEqual([true, false])
+    expect(rows[0].recent_actions.map(action => action.success)).toEqual([
+      true,
+      false
+    ])
+    expect(rows[0].recent_actions[0].timestamp).toEqual({ value: 0 })
+    expect(rows[1].recent_actions).toEqual([])
+  })
+
+  test("keeps JSON booleans, absent fields, and the response envelope unchanged", async () => {
+    const api = createMockApi(),
+      epoch = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: api
+      })
+    api.v1.chain.get_table_rows.mockResolvedValueOnce({
+      rows: [{ current_epoch_index: 7 }, { is_paused: true }],
+      more: true,
+      next_key: "8",
+      ram_payers: ["alice", "bob"]
+    })
+
+    const result = await epoch.tables.epochstate.query({ show_payer: true })
+
+    expect(result).toEqual({
+      rows: [{ current_epoch_index: 7 }, { is_paused: true }],
+      more: true,
+      next_key: "8",
+      ram_payers: ["alice", "bob"]
+    })
+    expect(result.rows[0]).not.toHaveProperty("is_paused")
+  })
+
+  test("leaves rows of tables without bool fields untouched", async () => {
+    const row = { chain_code: 42, queued: 3 },
+      msgch = contracts.sysio.getSysioContract(SysioContractName.msgch, {
+        client: createMockApi([row])
+      })
+
+    expect((await msgch.tables.outqueue.query()).rows[0]).toBe(row)
+  })
+
+  test("reads decoded rows with an explicit json: true", async () => {
+    const api = createMockApi([epochStateWireRow(41, 1)]),
+      epoch = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: api
+      })
+
+    await expect(
+      epoch.tables.epochstate.query({ json: true, limit: 5 })
+    ).resolves.toMatchObject({ rows: [{ is_paused: true }] })
+    await expect(
+      epoch.tables.epochstate.first({ json: true })
+    ).resolves.toMatchObject({ is_paused: true })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledWith({
+      code: "sysio.epoch",
+      table: "epochstate",
+      scope: "sysio.epoch",
+      json: true,
+      limit: 5
+    })
+    expect(api.v1.chain.get_table_rows).toHaveBeenCalledTimes(2)
+  })
+
+  test("refuses json: false from an untyped caller without reading", async () => {
+    const api = createMockApi([epochStateWireRow(41, 1)]),
+      epoch = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: api
+      }),
+      untyped: object = { json: false }
+
+    await expect(epoch.tables.epochstate.query(untyped)).rejects.toThrow(
+      contracts.ContractTableJsonOptionError
+    )
+    await expect(epoch.tables.epochstate.first(untyped)).rejects.toThrow(
+      /json: true.*client\.v1\.chain\.get_table_rows/
+    )
+    expect(api.v1.chain.get_table_rows).not.toHaveBeenCalled()
+  })
+
+  test("rejects a value that is not an ABI bool encoding, naming the field", async () => {
+    const epoch = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: createMockApi([epochStateWireRow(43, 2)])
+      }),
+      quoted = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: createMockApi([epochStateWireRow(44, "1")])
+      }),
+      opreg = contracts.sysio.getSysioContract(SysioContractName.opreg, {
+        client: createMockApi([operatorWireRow(1, [1, "1"])])
+      })
+
+    await expect(epoch.tables.epochstate.query()).rejects.toThrow(
+      /ABI bool value is not 0, 1, false or true.*sysio\.epoch::epochstate\.is_paused/
+    )
+    await expect(quoted.tables.epochstate.query()).rejects.toThrow(
+      /sysio\.epoch::epochstate\.is_paused/
+    )
+    await expect(opreg.tables.operators.query()).rejects.toThrow(
+      /sysio\.opreg::operators\.recent_actions\[1\]\.success/
+    )
+  })
+
+  test.each<TableTransportCase>([
+    {
+      format: API.v1.TableRowsFormat.wireKv,
+      wrap: (value, index) => ({
+        key: { chain_code: 41 + index },
+        value,
+        payer: PagePayers[index]
+      }),
+      cursor: '{"chain_code":45}',
+      nextKey: '{"chain_code":45}'
+    },
+    {
+      format: API.v1.TableRowsFormat.legacyPayer,
+      wrap: (value, index) => ({ data: value, payer: PagePayers[index] }),
+      cursor: "45",
+      nextKey: String(Name.from(UInt64.from(45)))
+    }
+  ])(
+    "throws a decode error carrying a mixed $format page, its payers and its cursor as returned",
+    async ({ format, wrap, cursor, nextKey }) => {
+      const values = [
+          { chain_code: 41, queued: 1 },
+          UndecodedOutqueueValue,
+          { chain_code: 43, queued: 0 },
+          ""
+        ],
+        call = jest.fn(async () => ({
+          status: 200,
+          headers: {},
+          text: "",
+          json: { rows: values.map(wrap), more: true, next_key: cursor }
+        })),
+        msgch = contracts.sysio.getSysioContract(SysioContractName.msgch, {
+          client: new APIClient({ provider: { call }, tableRowsFormat: format })
+        }),
+        error = await msgch.tables.outqueue
+          .query({ show_payer: true })
+          .then(() => null, identity<contracts.ContractTableRowDecodeError>)
+
+      expect(error).toBeInstanceOf(contracts.ContractTableRowDecodeError)
+      expect(error.page.rows).toEqual(values)
+      expect(error.page.ram_payers.map(String)).toEqual(PagePayers)
+      expect(error.page.more).toBe(true)
+      expect(String(error.page.next_key)).toBe(nextKey)
+      expect(call).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  test("returns null from first() for an empty page and throws the decode error for an undecoded row", async () => {
+    const undecoded = contracts.sysio.getSysioContract(
+        SysioContractName.epoch,
+        { client: createMockApi([""]) }
+      ),
+      empty = contracts.sysio.getSysioContract(SysioContractName.epoch, {
+        client: createMockApi([])
+      })
+
+    await expect(undecoded.tables.epochstate.first()).rejects.toThrow(
+      contracts.ContractTableRowDecodeError
+    )
+    await expect(empty.tables.epochstate.first()).resolves.toBeNull()
   })
 })

@@ -1,3 +1,5 @@
+import { isString } from "@wireio/shared"
+
 import type { APIClient } from "../../api/Client.js"
 import type { TransactionExtraOptions } from "../../api/Types.js"
 import type {
@@ -16,14 +18,18 @@ import {
   SysioContractName,
   type SysioContractMapping
 } from "../../types/SysioContractTypes.js"
-import type {
-  ContractBuildActionOptions,
-  ContractPermissionLevel,
-  ContractTableRowsOptions,
-  ContractTableScopesOptions
+import {
+  assertTableJsonOption,
+  ContractTableRowDecodeError,
+  deserializeTableRows,
+  type ContractBuildActionOptions,
+  type ContractPermissionLevel,
+  type ContractTableRowsOptions,
+  type ContractTableScopesOptions
 } from "../Contract.js"
 import { getSysioActionCodec, type SysioActionCodec } from "./Codecs.js"
 import type { SysioMsigActionDataOverrides } from "./msig/Types.js"
+import { normalizeSysioTableRow } from "./TableRows.js"
 
 const GetSysioContractMember = "getSysioContract"
 const PromiseThenMember = "then"
@@ -123,7 +129,14 @@ export interface SysioTableQuery<
   Name extends SysioContractName,
   TableName extends SysioTableName<Name>
 > {
-  /** Reads table rows with the complete chain table-query option surface. */
+  /**
+   * Reads ABI-decoded table rows with the chain table-query option surface.
+   * Rows carry their declared types: ABI `bool` fields, which the node
+   * encodes as `0`/`1`, are returned as booleans. Throws
+   * `ContractTableRowDecodeError` when the page holds a row the node could not
+   * ABI-decode, and `ContractTableJsonOptionError` when given a `json` value
+   * other than `true`.
+   */
   query<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
   ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
@@ -133,10 +146,13 @@ export interface SysioTableQuery<
     options?: ContractTableRowsOptions<Index>
   ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>>
 
-  /** Reads the first matching table row. */
+  /**
+   * Reads the first table row, as is even when it is falsy, or null when the
+   * page holds no row.
+   */
   first<Index = TableIndexType | string>(
     options?: ContractTableRowsOptions<Index>
-  ): Promise<SysioTableRow<Name, TableName>>
+  ): Promise<SysioTableRow<Name, TableName> | null>
 
   /** Lists scopes containing rows for this table. */
   scopes(options?: ContractTableScopesOptions): Promise<string[]>
@@ -283,32 +299,45 @@ function createActionInvoker<
   }
 }
 
-/** Creates one lazy typed table query. */
+/**
+ * Creates one lazy typed table query. Each ABI-decoded row is normalized to its
+ * generated row type.
+ */
 function createTableQuery<
   Name extends SysioContractName,
   TableName extends SysioTableName<Name>
 >(
+  name: Name,
   account: NameType,
   tableName: TableName,
   client?: APIClient
 ): SysioTableQuery<Name, TableName> {
   const query = async <Index = TableIndexType | string>(
       options: ContractTableRowsOptions<Index> = {}
-    ) =>
-      assertClient(client).v1.chain.get_table_rows({
+    ): Promise<GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>> => {
+      assertTableJsonOption(options)
+      const page = (await assertClient(client).v1.chain.get_table_rows({
         code: account,
         table: tableName,
         scope: account,
-        json: true,
-        ...options
-      } as any) as Promise<
-        GetTableRowsResponse<Index, SysioTableRow<Name, TableName>>
-      >,
+        ...options,
+        json: true
+      } as any)) as GetTableRowsResponse<Index, unknown>
+
+      // Every generated table's row is a struct, so a string row is one the
+      // node could not ABI-decode and returned as hex.
+      if (page.rows.some(isString)) {
+        throw new ContractTableRowDecodeError(page)
+      }
+      return deserializeTableRows(page, row =>
+        normalizeSysioTableRow(name, tableName, row)
+      )
+    },
     first = async <Index = TableIndexType | string>(
       options: ContractTableRowsOptions<Index> = {}
     ) => {
       const result = await query({ ...options, limit: options.limit || 1 })
-      return result.rows[0] || null
+      return result.rows.length > 0 ? result.rows[0] : null
     },
     scopes = async (options: ContractTableScopesOptions = {}) => {
       const result = await assertClient(client).v1.chain.get_table_by_scope({
@@ -387,6 +416,7 @@ export function getSysioContract<Name extends SysioContractName>(
       definition.tables,
       tableName =>
         createTableQuery<Name, SysioTableName<Name>>(
+          name,
           account,
           tableName as SysioTableName<Name>,
           options.client

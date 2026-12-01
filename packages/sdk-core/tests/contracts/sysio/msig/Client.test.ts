@@ -443,6 +443,34 @@ describe("MsigClient", () => {
   )
 })
 
+describe("multisig lookups over an undecodable row", () => {
+  test.each([
+    ["an unknown", null],
+    ["a chunked-v2", chunkedAbi()]
+  ])(
+    "throws the decode error instead of reporting absent approvals on %s profile",
+    async (_profile, abi) => {
+      const getTableRows = jest.fn(async () => ({ rows: [""], more: false })),
+        client = new MsigClient({
+          client: {
+            v1: {
+              chain: {
+                get_abi: jest.fn(async () => ({ abi })),
+                get_table_rows: getTableRows,
+                getTableRowsFormat: jest.fn(async () => TableRowsFormat.wireKv)
+              }
+            }
+          } as any
+        })
+
+      await expect(client.getApprovals("alice", "upgrade1")).rejects.toThrow(
+        contracts.ContractTableRowDecodeError
+      )
+      expect(getTableRows).toHaveBeenCalledTimes(1)
+    }
+  )
+})
+
 describe("multisig contract and endpoint independence", () => {
   test.each([
     TableRowsFormat.legacy,
