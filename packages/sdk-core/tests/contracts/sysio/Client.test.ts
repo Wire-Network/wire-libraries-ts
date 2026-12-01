@@ -502,7 +502,7 @@ describe("system contract proxy", () => {
 /** One `sysio.epoch::epochstate` row as the node's JSON encodes it: `is_paused` is 0 or 1. */
 function epochStateWireRow(currentEpochIndex: number, isPaused: unknown) {
   return {
-    chain_code: EthereumCode,
+    chain_code: 42,
     current_epoch_index: currentEpochIndex,
     current_epoch_start: "2026-11-20T00:00:00.000",
     next_epoch_start: "2026-11-20T00:06:00.000",
