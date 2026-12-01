@@ -98,9 +98,15 @@ embedded-key representation.
 
 ## Read state and use domain clients
 
-`tables.<name>.query(options)` returns rows and pagination metadata; `first`
-returns the first matching row or `null`. Set the correct scope and key bounds,
-and follow pagination when reading a table rather than one exact key.
+`tables.<name>.query(options)` returns ABI-decoded rows, with ABI `bool` fields
+as booleans, and pagination metadata; `first` returns the first row or `null`
+for an empty page. A page holding a string row, which the node returns for a row
+it could not ABI-decode, throws `ContractTableRowDecodeError` carrying the page;
+a generic `ContractTableClient` instead passes every row, strings included, to
+its descriptor's decoder. Typed reads accept `json: true` and refuse
+`json: false`; read hex rows with `client.v1.chain.get_table_rows`. Set the
+correct scope and key bounds, and follow pagination when reading a table rather
+than one exact key.
 
 | API under `contracts.sysio`                              | Purpose                                                    |
 | -------------------------------------------------------- | ---------------------------------------------------------- |
