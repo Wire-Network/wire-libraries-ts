@@ -650,11 +650,6 @@ export enum SysioChalgDisputestatus {
   DISPUTE_STATUS_RESOLVED = 2
 }
 
-/** sysio.chalg::chalg_state (type) */
-export interface SysioChalgChalgStateType {
-  open_disputes: number
-}
-
 /** sysio.chalg::chkdispute (action) */
 export interface SysioChalgChkdisputeAction {
   dispute_id: number | string
@@ -727,7 +722,6 @@ export interface SysioChalgContract {
     votedispute: SysioChalgVotedisputeAction
   }
   tables: {
-    chalgstate: SysioChalgChalgStateType
     disputes: SysioChalgDisputeEntryType
     disputevote: SysioChalgDisputeVoteType
   }
@@ -1100,11 +1094,14 @@ export enum SysioEpochEmissionsblockreason {
 }
 
 /** sysio.epoch::advance (action) */
-export interface SysioEpochAdvanceAction {}
+export interface SysioEpochAdvanceAction {
+  chain_code: string
+}
 
 /** sysio.epoch::blocklog_entry (type) */
 export interface SysioEpochBlocklogEntryType {
   epoch_index: number
+  last_epoch_index: number
   reason:
     | SysioEpochEmissionsblockreason
     | keyof typeof SysioEpochEmissionsblockreason
@@ -1112,8 +1109,8 @@ export interface SysioEpochBlocklogEntryType {
   treasury_remaining: number | string
   sysio_balance: number | string
   first_blocked_at: number
-  last_retry_at: number
-  retry_count: number
+  last_blocked_at: number
+  blocked_epochs: number
 }
 
 /** sysio.epoch::blocklog_key (type) */
@@ -1121,9 +1118,36 @@ export interface SysioEpochBlocklogKeyType {
   epoch_index: number | string
 }
 
+/** sysio.epoch::chain_key (type) */
+export interface SysioEpochChainKeyType {
+  chain_code: number | string
+}
+
+/** sysio.epoch::closebooks (action) */
+export interface SysioEpochClosebooksAction {
+  chain_code: string
+}
+
+/** sysio.epoch::economic_config (type) */
+export interface SysioEpochEconomicConfigType {
+  epoch_duration_sec: number
+  start_time: string
+}
+
+/** sysio.epoch::economic_state (type) */
+export interface SysioEpochEconomicStateType {
+  current_epoch_index: number
+  current_epoch_start: string
+  next_epoch_start: string
+  caught_up: boolean
+}
+
 /** sysio.epoch::epoch_config (type) */
 export interface SysioEpochEpochConfigType {
+  chain_code: number | string
   epoch_duration_sec: number
+  traffic_wait_sec: number
+  late_window_sec: number
   operators_per_epoch: number
   batch_operator_minimum_active: number
   batch_op_groups: number
@@ -1132,53 +1156,106 @@ export interface SysioEpochEpochConfigType {
 
 /** sysio.epoch::epoch_state (type) */
 export interface SysioEpochEpochStateType {
+  chain_code: number | string
   current_epoch_index: number
   current_epoch_start: string
-  next_epoch_start: string
+  traffic_since: string
+  due_at: string
   current_batch_op_group: number
   batch_op_groups: string[][]
-  last_consensus_hash: string
   is_paused: boolean
+  previous_group: string[]
 }
 
 /** sysio.epoch::finishadv (action) */
 export interface SysioEpochFinishadvAction {
+  chain_code: string
   epoch_index: number
-  emission_amount: number | string
+}
+
+/** sysio.epoch::network_genesis (type) */
+export interface SysioEpochNetworkGenesisType {
+  genesis_at: string
+}
+
+/** sysio.epoch::notetraffic (action) */
+export interface SysioEpochNotetrafficAction {
+  chain_code: string
+  since: string
 }
 
 /** sysio.epoch::pause (action) */
-export interface SysioEpochPauseAction {}
+export interface SysioEpochPauseAction {
+  chain_code: string
+}
+
+/** sysio.epoch::resendroster (action) */
+export interface SysioEpochResendrosterAction {
+  code: string
+}
+
+/** sysio.epoch::roster_sent (type) */
+export interface SysioEpochRosterSentType {
+  chain_code: number | string
+  roster_hash: string
+}
 
 /** sysio.epoch::schbatchgps (action) */
-export interface SysioEpochSchbatchgpsAction {}
+export interface SysioEpochSchbatchgpsAction {
+  chain_code: string
+}
 
 /** sysio.epoch::setconfig (action) */
 export interface SysioEpochSetconfigAction {
+  chain_code: string
   epoch_duration_sec: number
+  traffic_wait_sec: number
+  late_window_sec: number
   operators_per_epoch: number
   batch_operator_minimum_active: number
   batch_op_groups: number
   epoch_retention_envelope_log_count: number
 }
 
+/** sysio.epoch::seteconomy (action) */
+export interface SysioEpochSeteconomyAction {
+  epoch_duration_sec: number
+  start_time: string
+}
+
+/** sysio.epoch::tickeconomy (action) */
+export interface SysioEpochTickeconomyAction {
+  epoch_index: number
+}
+
 /** sysio.epoch::unpause (action) */
-export interface SysioEpochUnpauseAction {}
+export interface SysioEpochUnpauseAction {
+  chain_code: string
+}
 
 /** sysio.epoch - action + table surface for the typed contract client. */
 export interface SysioEpochContract {
   actions: {
     advance: SysioEpochAdvanceAction
+    closebooks: SysioEpochClosebooksAction
     finishadv: SysioEpochFinishadvAction
+    notetraffic: SysioEpochNotetrafficAction
     pause: SysioEpochPauseAction
+    resendroster: SysioEpochResendrosterAction
     schbatchgps: SysioEpochSchbatchgpsAction
     setconfig: SysioEpochSetconfigAction
+    seteconomy: SysioEpochSeteconomyAction
+    tickeconomy: SysioEpochTickeconomyAction
     unpause: SysioEpochUnpauseAction
   }
   tables: {
     blocklog: SysioEpochBlocklogEntryType
+    economycfg: SysioEpochEconomicConfigType
+    economystate: SysioEpochEconomicStateType
     epochcfg: SysioEpochEpochConfigType
     epochstate: SysioEpochEpochStateType
+    netgenesis: SysioEpochNetworkGenesisType
+    rostersent: SysioEpochRosterSentType
   }
 }
 
@@ -1506,6 +1583,11 @@ export interface SysioMsgchAttestationEntryType {
   processed_timestamp: number | string
 }
 
+/** sysio.msgch::bootchain (action) */
+export interface SysioMsgchBootchainAction {
+  chain_code: number | string
+}
+
 /** sysio.msgch::bootstrap (action) */
 export interface SysioMsgchBootstrapAction {}
 
@@ -1515,7 +1597,9 @@ export interface SysioMsgchBuildenvAction {
 }
 
 /** sysio.msgch::chkcons (action) */
-export interface SysioMsgchChkconsAction {}
+export interface SysioMsgchChkconsAction {
+  chain_code: number | string
+}
 
 /** sysio.msgch::deliver (action) */
 export interface SysioMsgchDeliverAction {
@@ -1539,6 +1623,8 @@ export interface SysioMsgchEnvelopeEntryType {
 /** sysio.msgch::envelope_log_entry (type) */
 export interface SysioMsgchEnvelopeLogEntryType {
   id: number | string
+  chain_code: number | string
+  chain_seq: number | string
   endpoints: SysioMsgchEndpointsType
   epoch_index: number
   checksum: string
@@ -1602,11 +1688,28 @@ export interface SysioMsgchOutpostConsensusEntryType {
   winning_checksum: string
   envelope_digest: string
   message_tip: string
+  previous_epoch_index: number
+  previous_winning_checksum: string
 }
 
 /** sysio.msgch::outpost_consensus_key (type) */
 export interface SysioMsgchOutpostConsensusKeyType {
   chain_code: number | string
+}
+
+/** sysio.msgch::queue_report_entry (type) */
+export interface SysioMsgchQueueReportEntryType {
+  chain_code: number | string
+  account: string
+  epoch_index: number
+  pending_count: number
+  oldest_pending_at: string
+}
+
+/** sysio.msgch::queue_report_key (type) */
+export interface SysioMsgchQueueReportKeyType {
+  chain_code: number | string
+  account: string
 }
 
 /** sysio.msgch::queueout (action) */
@@ -1616,6 +1719,15 @@ export interface SysioMsgchQueueoutAction {
     | SysioMsgchAttestationtype
     | keyof typeof SysioMsgchAttestationtype
   data: string
+}
+
+/** sysio.msgch::reportqueue (action) */
+export interface SysioMsgchReportqueueAction {
+  batch_op: string
+  chain_code: number | string
+  epoch_index: number
+  pending_count: number
+  oldest_pending_ms: number | string
 }
 
 /** sysio.msgch::resolvedisp (action) */
@@ -1633,12 +1745,14 @@ export interface SysioMsgchVarintUint32Type {
 /** sysio.msgch - action + table surface for the typed contract client. */
 export interface SysioMsgchContract {
   actions: {
+    bootchain: SysioMsgchBootchainAction
     bootstrap: SysioMsgchBootstrapAction
     buildenv: SysioMsgchBuildenvAction
     chkcons: SysioMsgchChkconsAction
     deliver: SysioMsgchDeliverAction
     evalcons: SysioMsgchEvalconsAction
     queueout: SysioMsgchQueueoutAction
+    reportqueue: SysioMsgchReportqueueAction
     resolvedisp: SysioMsgchResolvedispAction
   }
   tables: {
@@ -1650,6 +1764,7 @@ export interface SysioMsgchContract {
     outenvelopes: SysioMsgchOutboundEnvelopeType
     outpcons: SysioMsgchOutpostConsensusEntryType
     outqueue: SysioMsgchOutboundQueueEntryType
+    qreports: SysioMsgchQueueReportEntryType
   }
 }
 
@@ -1868,6 +1983,13 @@ export enum SysioOpregOperatortype {
   OPERATOR_TYPE_CHALLENGER = 4
 }
 
+/** sysio.opreg::chain_service_status (enum, uint8) */
+export enum SysioOpregChainServiceStatus {
+  SERVING = 0,
+  LEFT = 1,
+  EVICTED = 2
+}
+
 /** sysio.opreg::ChainAddress (type) */
 export interface SysioOpregChainaddressType {
   kind: SysioOpregChainkind | keyof typeof SysioOpregChainkind
@@ -1943,8 +2065,17 @@ export interface SysioOpregClaimyieldAction {
   token_code: string
 }
 
+/** sysio.opreg::consensus_wait (type) */
+export interface SysioOpregConsensusWaitType {
+  chain_code: string
+  eligible_at_epoch: number
+}
+
 /** sysio.opreg::delivery_key (type) */
 export interface SysioOpregDeliveryKeyType {
+  chain_code: string
+  account: string
+  ts_ms: number | string
   log_id: number | string
 }
 
@@ -1952,6 +2083,7 @@ export interface SysioOpregDeliveryKeyType {
 export interface SysioOpregDeliveryLogEntryType {
   log_id: number | string
   account: string
+  chain_code: string
   epoch: number
   delivered: boolean
   ts_ms: number | string
@@ -1964,9 +2096,29 @@ export interface SysioOpregDepositAction {
   amount: number | string
 }
 
+/** sysio.opreg::duty_tally (type) */
+export interface SysioOpregDutyTallyType {
+  first_log_id: number | string
+  duties: number | string
+  misses: number | string
+  miss_run: number | string
+}
+
 /** sysio.opreg::flushwtdw (action) */
 export interface SysioOpregFlushwtdwAction {
-  current_epoch: number
+  economic_epoch: number
+}
+
+/** sysio.opreg::joinchain (action) */
+export interface SysioOpregJoinchainAction {
+  account: string
+  chain_code: string
+}
+
+/** sysio.opreg::leavechain (action) */
+export interface SysioOpregLeavechainAction {
+  account: string
+  chain_code: string
 }
 
 /** sysio.opreg::op_config (type) */
@@ -1977,6 +2129,7 @@ export interface SysioOpregOpConfigType {
   terminate_prune_delay_ms: number | string
   terminate_max_consecutive_misses: number
   terminate_max_pct_misses_24h: number
+  terminate_min_pct_samples: number
   terminate_window_ms: number | string
 }
 
@@ -1984,6 +2137,8 @@ export interface SysioOpregOpConfigType {
 export interface SysioOpregOpCountersType {
   next_withdraw_id: number | string
   next_dellog_id: number | string
+  flush_resume_id: number | string
+  flush_sweep_epoch: number
 }
 
 /** sysio.opreg::operator_entry (type) */
@@ -2039,6 +2194,7 @@ export interface SysioOpregPruneAction {}
 /** sysio.opreg::recorddel (action) */
 export interface SysioOpregRecorddelAction {
   account: string
+  chain_code: string
   epoch: number
   delivered: boolean
 }
@@ -2063,11 +2219,31 @@ export interface SysioOpregRemitclaimKeyType {
   token_code: string
 }
 
+/** sysio.opreg::served_chain (type) */
+export interface SysioOpregServedChainType {
+  account: string
+  chain_code: string
+  status:
+    | SysioOpregChainServiceStatus
+    | keyof typeof SysioOpregChainServiceStatus
+  joined_at_ms: number | string
+  updated_at_ms: number | string
+  status_reason: string
+  tally: SysioOpregDutyTallyType
+}
+
+/** sysio.opreg::served_chain_key (type) */
+export interface SysioOpregServedChainKeyType {
+  chain_code: string
+  account: string
+}
+
 /** sysio.opreg::setconfig (action) */
 export interface SysioOpregSetconfigAction {
   terminate_prune_delay_ms: number | string
   terminate_max_consecutive_misses: number
   terminate_max_pct_misses_24h: number
+  terminate_min_pct_samples: number
   terminate_window_ms: number | string
   req_prod_collat: SysioOpregChainMinBondType[]
   req_batchop_collat: SysioOpregChainMinBondType[]
@@ -2088,6 +2264,7 @@ export interface SysioOpregSweepyieldAction {
 /** sysio.opreg::termcheck (action) */
 export interface SysioOpregTermcheckAction {
   account: string
+  chain_code: string
 }
 
 /** sysio.opreg::terminate (action) */
@@ -2125,8 +2302,9 @@ export interface SysioOpregWithdrawRequestType {
   chain_code: string
   token_code: string
   amount: number | string
-  eligible_at_epoch: number
-  requested_at_epoch: number
+  eligible_at_economic_epoch: number
+  consensus_waits: SysioOpregConsensusWaitType[]
+  requested_at_economic_epoch: number
 }
 
 /** sysio.opreg::yield_debt (type) */
@@ -2158,6 +2336,8 @@ export interface SysioOpregContract {
     claimyield: SysioOpregClaimyieldAction
     deposit: SysioOpregDepositAction
     flushwtdw: SysioOpregFlushwtdwAction
+    joinchain: SysioOpregJoinchainAction
+    leavechain: SysioOpregLeavechainAction
     processbatch: SysioOpregProcessbatchAction
     processprod: SysioOpregProcessprodAction
     processuw: SysioOpregProcessuwAction
@@ -2177,6 +2357,7 @@ export interface SysioOpregContract {
     opcounters: SysioOpregOpCountersType
     operators: SysioOpregOperatorEntryType
     remitclaims: SysioOpregRemitClaimType
+    servchains: SysioOpregServedChainType
     wtdwqueue: SysioOpregWithdrawRequestType
     yielddebts: SysioOpregYieldDebtType
     yieldpool: SysioOpregYieldPoolType
@@ -2732,7 +2913,7 @@ export interface SysioSyndBucketRowType {
   token_code: string
   direction: SysioSyndBucketDirection | keyof typeof SysioSyndBucketDirection
   level: number | string
-  last_epoch: number
+  last_refill: string
 }
 
 /** sysio.synd::burn_receipt (type) */
@@ -3240,8 +3421,8 @@ export interface SysioSystemAbihashKeyType {
 /** sysio.system::accrueepoch (action) */
 export interface SysioSystemAccrueepochAction {
   epoch_index: number
-  batch_group_index: number
   per_epoch_emission: number | string
+  closed_epoch_duration_sec: number
 }
 
 /** sysio.system::actfinkey (action) */
@@ -3292,15 +3473,18 @@ export interface SysioSystemAuthsponsKeyType {
   account: number | string
 }
 
-/** sysio.system::batch_epoch (type) */
-export interface SysioSystemBatchEpochType {
-  sysio_epoch_index: number
-  members: string[]
+/** sysio.system::batch_duty (type) */
+export interface SysioSystemBatchDutyType {
+  account_name: string
+  chain_code: string
+  period: number
+  seat_seconds: number | string
 }
 
-/** sysio.system::batch_epoch_key (type) */
-export interface SysioSystemBatchEpochKeyType {
-  sysio_epoch_index: number
+/** sysio.system::batch_duty_key (type) */
+export interface SysioSystemBatchDutyKeyType {
+  account_name: string
+  chain_code: string
 }
 
 /** sysio.system::block_header (type) */
@@ -3379,6 +3563,18 @@ export interface SysioSystemDelfinkeyAction {
   finalizer_key: string
 }
 
+/** sysio.system::duty_state (type) */
+export interface SysioSystemDutyStateType {
+  open_period: number
+  open_seat_seconds: number | string
+  settling_period: number
+  settling_pool: number | string
+  settling_seat_seconds: number | string
+  settling_paid: number | string
+  settling_epoch_index: number
+  settle_cursor: number | string
+}
+
 /** sysio.system::emission_config (type) */
 export interface SysioSystemEmissionConfigType {
   t1_allocation: number | string
@@ -3424,20 +3620,21 @@ export interface SysioSystemEpochInfoResultType {
 
 /** sysio.system::epoch_log (type) */
 export interface SysioSystemEpochLogType {
-  sysio_epoch_index: number
+  economic_epoch_index: number
   epoch_count: number | string
   timestamp: string
   total_emission: number | string
   compute_amount: number | string
   capex_amount: number | string
   governance_amount: number | string
-  batch_history_complete: boolean
+  batch_emission: number | string
   batch_emission_retained: number | string
+  batch_settled: boolean
 }
 
 /** sysio.system::epochlog_key (type) */
 export interface SysioSystemEpochlogKeyType {
-  sysio_epoch_index: number | string
+  economic_epoch_index: number | string
 }
 
 /** sysio.system::fin_key_id_generator_info (type) */
@@ -3484,6 +3681,12 @@ export interface SysioSystemFinkeyKeyTType {
   id: number | string
 }
 
+/** sysio.system::forfeitduty (action) */
+export interface SysioSystemForfeitdutyAction {
+  account: string
+  chain_code: string
+}
+
 /** sysio.system::getsnaphash (action) */
 export interface SysioSystemGetsnaphashAction {
   block_num: number
@@ -3496,9 +3699,7 @@ export interface SysioSystemInitAction {
 }
 
 /** sysio.system::initt5 (action) */
-export interface SysioSystemInitt5Action {
-  start_time: string
-}
+export interface SysioSystemInitt5Action {}
 
 /** sysio.system::key_weight (type) */
 export interface SysioSystemKeyWeightType {
@@ -3592,8 +3793,8 @@ export interface SysioSystemPayclaimKeyType {
 /** sysio.system::payepoch (action) */
 export interface SysioSystemPayepochAction {
   epoch_index: number
-  batch_op_groups: string[][]
   period_emission: number | string
+  spend: boolean
 }
 
 /** sysio.system::permission_level (type) */
@@ -3675,10 +3876,12 @@ export interface SysioSystemProducerScoreConfigType {
   seniority_base_sec: number
 }
 
-/** sysio.system::rcrdbatch (action) */
-export interface SysioSystemRcrdbatchAction {
+/** sysio.system::rcrdduty (action) */
+export interface SysioSystemRcrddutyAction {
+  chain_code: string
   epoch_index: number
   members: string[]
+  duty_seconds: number
 }
 
 /** sysio.system::regfinkey (action) */
@@ -3805,6 +4008,9 @@ export interface SysioSystemSetsnpcfgAction {
   block_spacing: number
 }
 
+/** sysio.system::settleduty (action) */
+export interface SysioSystemSettledutyAction {}
+
 /** sysio.system::snap_config (type) */
 export interface SysioSystemSnapConfigType {
   min_providers: number
@@ -3863,11 +4069,12 @@ export interface SysioSystemT5StateType {
   last_epoch_index: number
   last_epoch_time: string
   last_epoch_emission: number | string
+  last_epoch_duration_sec: number
   total_distributed: number | string
   pending_emission_amount: number | string
   period_start_epoch: number
-  batch_group_epochs: number[]
   pending_nominal_slots: number | string
+  unsettled_batch_emission: number | string
 }
 
 /** sysio.system::unlinkauth (action) */
@@ -4039,6 +4246,7 @@ export interface SysioSystemContract {
     claimpay: SysioSystemClaimpayAction
     deleteauth: SysioSystemDeleteauthAction
     delfinkey: SysioSystemDelfinkeyAction
+    forfeitduty: SysioSystemForfeitdutyAction
     getsnaphash: SysioSystemGetsnaphashAction
     init: SysioSystemInitAction
     initt5: SysioSystemInitt5Action
@@ -4047,7 +4255,7 @@ export interface SysioSystemContract {
     newaccount: SysioSystemNewaccountAction
     onblock: SysioSystemOnblockAction
     payepoch: SysioSystemPayepochAction
-    rcrdbatch: SysioSystemRcrdbatchAction
+    rcrdduty: SysioSystemRcrddutyAction
     regfinkey: SysioSystemRegfinkeyAction
     regproducer: SysioSystemRegproducerAction
     regproducer2: SysioSystemRegproducer2Action
@@ -4068,6 +4276,7 @@ export interface SysioSystemContract {
     setram: SysioSystemSetramAction
     setscorecfg: SysioSystemSetscorecfgAction
     setsnpcfg: SysioSystemSetsnpcfgAction
+    settleduty: SysioSystemSettledutyAction
     unlinkauth: SysioSystemUnlinkauthAction
     unregprod: SysioSystemUnregprodAction
     updateauth: SysioSystemUpdateauthAction
@@ -4089,8 +4298,9 @@ export interface SysioSystemContract {
     authsponcfg: SysioSystemAuthSponsorConfigType
     authspons: SysioSystemAuthSponsorshipType
     authsponst: SysioSystemAuthSponsorStateType
-    batchepochs: SysioSystemBatchEpochType
+    batchduty: SysioSystemBatchDutyType
     codehash: SysioSystemCodeHashType
+    dutystate: SysioSystemDutyStateType
     emissionmngr: SysioSystemEmissionStateType
     emitcfg: SysioSystemEmissionConfigType
     epochlog: SysioSystemEpochLogType
@@ -4428,12 +4638,67 @@ export interface SysioContractMapping {
   [SysioContractName.wrap]: SysioWrapContract
 }
 
+/** Kind of value a {@link SysioBooleanDescriptor} describes. */
+export enum SysioBooleanDescriptorKind {
+  /** An ABI `bool`. */
+  boolean = "boolean",
+  /** An ABI array whose elements hold `bool` values. */
+  array = "array",
+  /** An ABI struct whose fields hold `bool` values. */
+  struct = "struct"
+}
+
+/** An ABI `bool`, which a JSON table row encodes as `0` or `1`. */
+export interface SysioBooleanValueDescriptor {
+  /** Descriptor discriminator. */
+  readonly kind: SysioBooleanDescriptorKind.boolean
+}
+
+/** An ABI array whose elements hold ABI `bool` values. */
+export interface SysioBooleanArrayDescriptor {
+  /** Descriptor discriminator. */
+  readonly kind: SysioBooleanDescriptorKind.array
+  /** Where the `bool` values sit inside each element. */
+  readonly items: SysioBooleanDescriptor
+}
+
+/** An ABI struct with fields that hold ABI `bool` values; fields holding none are omitted. */
+export interface SysioBooleanStructDescriptor {
+  /** Descriptor discriminator. */
+  readonly kind: SysioBooleanDescriptorKind.struct
+  /** Field descriptors, keyed by the ABI field name a JSON table row uses. */
+  readonly fields: SysioBooleanFieldDescriptors
+}
+
+/** ABI field name -> where the `bool` values sit inside that field. */
+export interface SysioBooleanFieldDescriptors {
+  /** Descriptor of one field. */
+  readonly [field: string]: SysioBooleanDescriptor
+}
+
+/** Where the ABI `bool` values sit inside a value of one ABI type; optionals and binary extensions are described by their inner type. */
+export type SysioBooleanDescriptor =
+  | SysioBooleanValueDescriptor
+  | SysioBooleanArrayDescriptor
+  | SysioBooleanStructDescriptor
+
+/** Table name -> its row descriptor, for the tables of one contract whose rows hold ABI `bool` values. */
+export type SysioTableBooleanDescriptors<Name extends SysioContractName> = {
+  readonly [TableName in keyof SysioContractMapping[Name]["tables"]]?: SysioBooleanStructDescriptor
+}
+
 /** Runtime action/table names + account per contract (the typed client validates against this). */
 export interface SysioContractDefinition<Name extends SysioContractName> {
+  /** Short contract name. */
   readonly name: Name
+  /** Default on-chain account hosting the contract. */
   readonly account: string
+  /** ABI action names. */
   readonly actions: ReadonlyArray<string>
+  /** ABI table names. */
   readonly tables: ReadonlyArray<string>
+  /** Row descriptors of the tables whose rows hold ABI `bool` values. */
+  readonly tableBooleans: SysioTableBooleanDescriptors<Name>
 }
 export const SysioContractDefinitions: {
   readonly [Name in SysioContractName]: SysioContractDefinition<Name>
@@ -4442,13 +4707,20 @@ export const SysioContractDefinitions: {
     name: SysioContractName.andon,
     account: "sysio.andon",
     actions: ["clear", "pull"],
-    tables: ["cord"]
+    tables: ["cord"],
+    tableBooleans: {
+      cord: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { pulled: { kind: SysioBooleanDescriptorKind.boolean } }
+      }
+    }
   },
   [SysioContractName.authex]: {
     name: SysioContractName.authex,
     account: "sysio.authex",
     actions: ["createlink", "recordlink"],
-    tables: ["links"]
+    tables: ["links"],
+    tableBooleans: {}
   },
   [SysioContractName.bios]: {
     name: SysioContractName.bios,
@@ -4471,7 +4743,8 @@ export const SysioContractDefinitions: {
       "unlinkauth",
       "updateauth"
     ],
-    tables: ["abihash", "codehash"]
+    tables: ["abihash", "codehash"],
+    tableBooleans: {}
   },
   [SysioContractName.bond]: {
     name: SysioContractName.bond,
@@ -4500,19 +4773,45 @@ export const SysioContractDefinitions: {
       "requests",
       "wireclaims",
       "yieldpool"
-    ]
+    ],
+    tableBooleans: {
+      bonds: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      escrows: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      requests: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          outcome_acknowledged: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.chains]: {
     name: SysioContractName.chains,
     account: "sysio.chains",
     actions: ["activchain", "regchain", "setoutpost"],
-    tables: ["chains"]
+    tables: ["chains"],
+    tableBooleans: {
+      chains: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          is_depot: { kind: SysioBooleanDescriptorKind.boolean },
+          active: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.chalg]: {
     name: SysioContractName.chalg,
     account: "sysio.chalg",
     actions: ["chkdispute", "opendispute", "slashop", "votedispute"],
-    tables: ["chalgstate", "disputes", "disputevote"]
+    tables: ["disputes", "disputevote"],
+    tableBooleans: {}
   },
   [SysioContractName.councl]: {
     name: SysioContractName.councl,
@@ -4541,32 +4840,105 @@ export const SysioContractDefinitions: {
       "state",
       "tier2",
       "tier3"
-    ]
+    ],
+    tableBooleans: {
+      ballots: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          votes: {
+            kind: SysioBooleanDescriptorKind.array,
+            items: {
+              kind: SysioBooleanDescriptorKind.struct,
+              fields: {
+                v1: { kind: SysioBooleanDescriptorKind.boolean },
+                v2: { kind: SysioBooleanDescriptorKind.boolean },
+                v3: { kind: SysioBooleanDescriptorKind.boolean }
+              }
+            }
+          }
+        }
+      },
+      candidates: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { elected: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      config: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          t2_scan_complete: { kind: SysioBooleanDescriptorKind.boolean },
+          t3_scan_complete: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      },
+      flights: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { automatic: { kind: SysioBooleanDescriptorKind.boolean } }
+      }
+    }
   },
   [SysioContractName.dclaim]: {
     name: SysioContractName.dclaim,
     account: "sysio.dclaim",
     actions: ["claim", "importdone", "importseed", "linkswept", "setconfig"],
-    tables: ["capcfg", "capcounters", "pclaims", "unmapped"]
+    tables: ["capcfg", "capcounters", "pclaims", "unmapped"],
+    tableBooleans: {
+      capcfg: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          imported_complete: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.epoch]: {
     name: SysioContractName.epoch,
     account: "sysio.epoch",
     actions: [
       "advance",
+      "closebooks",
       "finishadv",
+      "notetraffic",
       "pause",
+      "resendroster",
       "schbatchgps",
       "setconfig",
+      "seteconomy",
+      "tickeconomy",
       "unpause"
     ],
-    tables: ["blocklog", "epochcfg", "epochstate"]
+    tables: [
+      "blocklog",
+      "economycfg",
+      "economystate",
+      "epochcfg",
+      "epochstate",
+      "netgenesis",
+      "rostersent"
+    ],
+    tableBooleans: {
+      economystate: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { caught_up: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      epochstate: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { is_paused: { kind: SysioBooleanDescriptorKind.boolean } }
+      }
+    }
   },
   [SysioContractName.kicker]: {
     name: SysioContractName.kicker,
     account: "sysio.kicker",
     actions: ["addpool", "kick", "rmpool", "setconfig", "setpool"],
-    tables: ["kickcfg", "kickpools"]
+    tables: ["kickcfg", "kickpools"],
+    tableBooleans: {
+      kickpools: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          gift_overflow: { kind: SysioBooleanDescriptorKind.boolean },
+          spot_deviation: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.liq]: {
     name: SysioContractName.liq,
@@ -4586,18 +4958,21 @@ export const SysioContractDefinitions: {
       "settle",
       "transfer"
     ],
-    tables: ["accounts", "liqpending", "stat", "yieldidx"]
+    tables: ["accounts", "liqpending", "stat", "yieldidx"],
+    tableBooleans: {}
   },
   [SysioContractName.msgch]: {
     name: SysioContractName.msgch,
     account: "sysio.msgch",
     actions: [
+      "bootchain",
       "bootstrap",
       "buildenv",
       "chkcons",
       "deliver",
       "evalcons",
       "queueout",
+      "reportqueue",
       "resolvedisp"
     ],
     tables: [
@@ -4608,8 +4983,17 @@ export const SysioContractDefinitions: {
       "messages",
       "outenvelopes",
       "outpcons",
-      "outqueue"
-    ]
+      "outqueue",
+      "qreports"
+    ],
+    tableBooleans: {
+      outpcons: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          consensus_reached: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.msig]: {
     name: SysioContractName.msig,
@@ -4623,7 +5007,8 @@ export const SysioContractDefinitions: {
       "propose",
       "unapprove"
     ],
-    tables: ["approvals", "approvals2", "invals", "propchunks", "proposal"]
+    tables: ["approvals", "approvals2", "invals", "propchunks", "proposal"],
+    tableBooleans: {}
   },
   [SysioContractName.opreg]: {
     name: SysioContractName.opreg,
@@ -4635,6 +5020,8 @@ export const SysioContractDefinitions: {
       "claimyield",
       "deposit",
       "flushwtdw",
+      "joinchain",
+      "leavechain",
       "processbatch",
       "processprod",
       "processuw",
@@ -4654,10 +5041,30 @@ export const SysioContractDefinitions: {
       "opcounters",
       "operators",
       "remitclaims",
+      "servchains",
       "wtdwqueue",
       "yielddebts",
       "yieldpool"
-    ]
+    ],
+    tableBooleans: {
+      dellog: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { delivered: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      operators: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          is_bootstrapped: { kind: SysioBooleanDescriptorKind.boolean },
+          recent_actions: {
+            kind: SysioBooleanDescriptorKind.array,
+            items: {
+              kind: SysioBooleanDescriptorKind.struct,
+              fields: { success: { kind: SysioBooleanDescriptorKind.boolean } }
+            }
+          }
+        }
+      }
+    }
   },
   [SysioContractName.roa]: {
     name: SysioContractName.roa,
@@ -4688,7 +5095,13 @@ export const SysioContractDefinitions: {
       "roastate",
       "sponsorcount",
       "sponsors"
-    ]
+    ],
+    tableBooleans: {
+      roastate: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { is_active: { kind: SysioBooleanDescriptorKind.boolean } }
+      }
+    }
   },
   [SysioContractName.swap]: {
     name: SysioContractName.swap,
@@ -4721,7 +5134,8 @@ export const SysioContractDefinitions: {
       "swapconfig",
       "yieldfunds",
       "yieldpayouts"
-    ]
+    ],
+    tableBooleans: {}
   },
   [SysioContractName.synd]: {
     name: SysioContractName.synd,
@@ -4767,7 +5181,15 @@ export const SysioContractDefinitions: {
       "syndcursors",
       "syndstate",
       "yieldpool"
-    ]
+    ],
+    tableBooleans: {
+      syndstate: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          import_complete: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.system]: {
     name: SysioContractName.system,
@@ -4781,6 +5203,7 @@ export const SysioContractDefinitions: {
       "claimpay",
       "deleteauth",
       "delfinkey",
+      "forfeitduty",
       "getsnaphash",
       "init",
       "initt5",
@@ -4789,7 +5212,7 @@ export const SysioContractDefinitions: {
       "newaccount",
       "onblock",
       "payepoch",
-      "rcrdbatch",
+      "rcrdduty",
       "regfinkey",
       "regproducer",
       "regproducer2",
@@ -4810,6 +5233,7 @@ export const SysioContractDefinitions: {
       "setram",
       "setscorecfg",
       "setsnpcfg",
+      "settleduty",
       "unlinkauth",
       "unregprod",
       "updateauth",
@@ -4831,8 +5255,9 @@ export const SysioContractDefinitions: {
       "authsponcfg",
       "authspons",
       "authsponst",
-      "batchepochs",
+      "batchduty",
       "codehash",
+      "dutystate",
       "emissionmngr",
       "emitcfg",
       "epochlog",
@@ -4859,24 +5284,58 @@ export const SysioContractDefinitions: {
       "subjexempt",
       "trxpglobal",
       "trxpriority"
-    ]
+    ],
+    tableBooleans: {
+      epochlog: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { batch_settled: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
+      prodstate: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          rescore_pending: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      },
+      producers: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          is_active: { kind: SysioBooleanDescriptorKind.boolean },
+          is_demoted: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.token]: {
     name: SysioContractName.token,
     account: "sysio.token",
     actions: ["close", "create", "issue", "retire", "transfer"],
-    tables: ["accounts", "stat"]
+    tables: ["accounts", "stat"],
+    tableBooleans: {}
   },
   [SysioContractName.tokens]: {
     name: SysioContractName.tokens,
     account: "sysio.tokens",
     actions: ["activctok", "activtoken", "regctok", "regtoken"],
-    tables: ["chaintokens", "tokens"]
+    tables: ["chaintokens", "tokens"],
+    tableBooleans: {
+      chaintokens: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          is_native: { kind: SysioBooleanDescriptorKind.boolean },
+          active: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      },
+      tokens: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { active: { kind: SysioBooleanDescriptorKind.boolean } }
+      }
+    }
   },
   [SysioContractName.wrap]: {
     name: SysioContractName.wrap,
     account: "sysio.wrap",
     actions: ["exec"],
-    tables: []
+    tables: [],
+    tableBooleans: {}
   }
 }
