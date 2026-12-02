@@ -60,7 +60,10 @@ export interface EthereumOutpostArtifactSuite {
 /** Solana producer bindings and manifest owned by one artifact release. */
 export interface SolanaOutpostArtifactSuite {
   /** Exact producer manifest used for compatibility verification. */
-  readonly manifest: typeof SolanaOutpostArtifactManifest
+  readonly manifest:
+    | typeof SolanaOutpostArtifactManifest
+    | typeof SolanaV042ArtifactManifest
+    | typeof SolanaV047ArtifactManifest
   /** Generated Anchor IDLs keyed by deployment identity. */
   readonly idls: SolanaOutpostArtifactIdls
 }

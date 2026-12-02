@@ -56,6 +56,11 @@ describe("source-owned outpost artifacts", () => {
     expect(OutpostArtifactManifests.solana.source.wireSysioRevision).toBe(
       "e43819194c02034c6f18a580adb87ac0666b883e"
     )
+    Object.values(OutpostArtifactManifests).forEach(manifest => {
+      expect(manifest.source).toMatchObject({
+        handoffArchiveSha256: "0a8575cb963658b119ba0263f215dd305559b1ce08a4cf1c4e5e0af9d71cc6a3"
+      })
+    })
   })
 
   it("ships checksum-valid Ethereum runtimes and Solana program inputs", () => {
