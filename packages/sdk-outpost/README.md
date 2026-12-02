@@ -8,19 +8,24 @@ This package owns verified external-chain clients. Contract ABIs are published
 by `wire-ethereum`, the Solana IDL is published by `wire-solana`, and immutable
 deployment profiles remain caller-supplied.
 
-Sandbox pairs Ethereum **0.4.4** / Solana **0.4.5**, from
-[the October 28 cluster release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261028_144410).
-The retained **0.4.3 / 0.4.2** Testnet pair remains supported temporarily.
-Devnet pairs Ethereum **0.4.6** (V3 staking and V2 withdrawal queue) with
-Solana **0.4.7** (200-epoch history). Use a fresh deployment profile for the
-[November 16 cluster](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261116_132344).
+The Sandbox candidate pairs Ethereum **0.5.0-preview.1** (V4 staking, V3
+withdrawal queue and hash-chained OPP outbound messages) with Solana
+**0.5.0-preview.1**. Both packages come from one verified deployment handoff:
+[Ethereum 2182637f](https://github.com/Wire-Network/wire-ethereum/commit/2182637f837525de35887e715a1b31400e54e249),
+[Solana 3464dfb2](https://github.com/Wire-Network/wire-solana/commit/3464dfb202012d46d0197a66810f3cd0474a75e6), and
+[Sysio e4381919](https://github.com/Wire-Network/wire-sysio/commit/e43819194c02034c6f18a580adb87ac0666b883e).
+The exact cohort passed [25 coordinated flows](https://github.com/Wire-Network/wire-platform-build-system/actions/runs/46935812298).
+Preview names identify an untagged deployment candidate, not a stable platform
+release. Consumer manifests pin complete versions; npm dist-tags never select a
+runtime deployment. It replaces the retired Sandbox 0.4.4 / 0.4.5 pair.
+Devnet **0.4.6 / 0.4.7** and Testnet **0.4.3 / 0.4.2** remain supported.
 Selection uses exact paired interface identity followed by live
 runtime verification; network names and version strings never authorize a match.
 
 **Temporary pre-RC compatibility — remove as soon as the RC is fixed:** once all
-supported deployments have moved to the approved RC, delete the Testnet suite,
+supported deployments have moved to the approved RC, delete retained suites,
 dependency aliases, old IDL types and legacy withdrawal/minimum branches together
-with their tests. Keep this support only until Testnet has actually migrated;
+with their tests. Keep this support only until the retained deployments have actually migrated;
 do not carry it into mainnet.
 The package supplies artifacts only; a fresh deployment still needs its own
 verified profile, endpoints and acceptance. SDK versions use the normal release workflow.
@@ -109,8 +114,8 @@ and funds before submitting one claim. Both return the transaction immediately;
 store its hash before waiting. A ready receipt can still be unfunded.
 
 The profile must identify the deployed withdrawal queue. In the bootstrap suite
-the manager holds ETH and handles claims. WithdrawalQueueV2 holds and pays ETH
-itself and has no claim pause. The SDK selects the payer from the verified queue
+the manager holds ETH and handles claims. WithdrawalQueueV2/V3 hold and pay ETH
+themselves and have no claim pause. The SDK selects the payer from the verified queue
 ABI. A new deployment still needs a registered producer artifact pair.
 
 ## Deployment profiles
@@ -166,7 +171,7 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-Devnet (`0.4.6 / 0.4.7`), Sandbox (`0.4.4 / 0.4.5`) and temporary Testnet
+Devnet (`0.4.6 / 0.4.7`), Sandbox (`0.5.0-preview.1 / 0.5.0-preview.1`) and temporary Testnet
 (`0.4.3 / 0.4.2`) are selected by exact interface and live runtime verification.
 Requests use the verified producer IDL's withdrawal arguments.
 Earlier pairs are not retained;

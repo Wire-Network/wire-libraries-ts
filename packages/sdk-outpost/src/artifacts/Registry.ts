@@ -52,7 +52,7 @@ export interface SolanaOutpostArtifactIdls {
 /** Ethereum producer bindings and manifest owned by one artifact release. */
 export interface EthereumOutpostArtifactSuite {
   /** Exact producer manifest used for compatibility verification. */
-  readonly manifest: typeof EthereumOutpostArtifactManifest
+  readonly manifest: EthereumProducerBindings["EthereumOutpostArtifactManifest"]
   /** Generated ethers v6 factories keyed by deployment identity. */
   readonly factories: EthereumOutpostArtifactFactories
 }
@@ -106,7 +106,7 @@ export const CurrentOutpostArtifactSuite: OutpostArtifactSuite = {
 }
 
 /**
- * Temporary Testnet compatibility: remove the retained suite and package aliases
+ * Temporary deployment compatibility: remove retained suites and package aliases
  * as soon as all supported deployments converge on the approved RC artifacts.
  * Select by verified artifact identity, never by environment labels.
  */

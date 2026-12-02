@@ -8,9 +8,9 @@ import type {
 /** Public shadow state read at the pool's yield-leg contract for sysio.swap. */
 export interface SwapYieldSnapshot {
   /** Holder row scoped to the swap contract; null means a verified absent row. */
-  account: SysioLiqAccountType
+  account: SysioLiqAccountType | null
   /** Current symbol index; null means a verified absent row. */
-  index: SysioLiqYieldIndexType
+  index: SysioLiqYieldIndexType | null
 }
 
 /** Caller-owned pool and shadow state; all reads must describe one coherent snapshot. */
