@@ -1,6 +1,6 @@
 import { ABI } from "@wireio/sdk-core"
 
-/** Exact checked-in Andon ABI from Sysio #662 merge a16738c488e8a821f06e1fa7d3188b98f4e35207. */
+/** Exact checked-in Andon ABI from wire-sysio feature/spl-custody-prototype a22bf9d9b4. */
 export const SysioAndonAbi = ABI.from(`{
     "____comment": "This file was generated with sysio-abigen. DO NOT EDIT ",
     "version": "sysio::abi/1.2",
@@ -43,6 +43,16 @@ export const SysioAndonAbi = ABI.from(`{
                     "type": "string"
                 }
             ]
+        },
+        {
+            "name": "pullcustody",
+            "base": "",
+            "fields": [
+                {
+                    "name": "reason",
+                    "type": "string"
+                }
+            ]
         }
     ],
     "actions": [
@@ -54,6 +64,11 @@ export const SysioAndonAbi = ABI.from(`{
         {
             "name": "pull",
             "type": "pull",
+            "ricardian_contract": ""
+        },
+        {
+            "name": "pullcustody",
+            "type": "pullcustody",
             "ricardian_contract": ""
         }
     ],
