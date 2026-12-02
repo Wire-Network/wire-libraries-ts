@@ -52,7 +52,8 @@ option; defaults use the standard system accounts.
 ### Prepare and submit actions
 
 Using the client above, prepare an unsigned action with explicit authorization.
-An approval names the proposal contents the approver reviewed:
+An approval names the proposal contents the approver reviewed, so read the
+proposal once, review its decoded transaction, and approve that same proposal:
 
 ```ts
 const { msig } = contracts.sysio
@@ -60,6 +61,15 @@ const proposal = await new msig.MsigClient({ client: api }).getProposal(
   "alice",
   "upgrade1"
 )
+const transaction = msig.unpackProposalTransaction(proposal)
+const abis = await Promise.all(
+  transaction.actions.map(async ({ account }) => ({
+    contract: account,
+    abi: (await api.v1.chain.get_abi(account)).abi
+  }))
+)
+const actions = msig.decodeProposalTransactionActions(transaction, abis)
+// Show `actions` to the approver and continue only once they confirm them.
 const approve = sysio.msig.actions.approve.prepare(
   {
     proposer: "alice",
@@ -149,6 +159,12 @@ cancelled and re-proposed under the same name does not collect it. Take the hash
 from the proposal the approver reviewed: `msig.assertProposalHash(proposal)`
 returns the hash of its packed transaction when it equals the proposal's
 `trx_hash`, and refuses a proposal missing either or whose two differ.
+
+`assertProposalHash` refuses rows that record no `trx_hash`: proposals stored by
+a `sysio.msig` from before chunked storage, or by another msig deployment. For
+those, review the inline `packed_transaction` and approve
+`msig.hashProposalPackedTransaction(proposal)` of the same proposal; the
+contract checks that hash against the inline bytes.
 
 For Wire KV table pagination, call `get_table_rows<string>(...)` and pass the
 returned `next_key` unchanged as the next bound (`lower_bound` forward,

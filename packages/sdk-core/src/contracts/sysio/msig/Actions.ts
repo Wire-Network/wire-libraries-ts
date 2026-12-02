@@ -1,3 +1,5 @@
+import { asOption } from "@3fv/prelude-ts"
+
 import type { Action } from "../../../chain/Action.js"
 import { Checksum256 } from "../../../chain/Checksum.js"
 import { SYSIO_PAYER_NAME } from "../../../chain/constants.js"
@@ -23,10 +25,6 @@ import type {
   MsigPermissionLevel,
   SysioMsigProposeActionData
 } from "./Types.js"
-
-/** Refusal of an approval that names no proposal contents; followed by the proposal. */
-const MISSING_PROPOSAL_HASH_ERROR =
-  "sysio.msig::approve requires proposalHash, the sha256 of the proposed transaction"
 
 function permissionLevel(value: MsigPermissionLevel): PermissionLevel {
   return PermissionLevel.from(value as PermissionLevelType | string)
@@ -71,27 +69,20 @@ export function buildProposeAction(options: BuildProposeActionOptions): Action {
  * (see `assertProposalHash`); the contract records the approval only while the
  * proposal holds those contents.
  *
- * @throws Error when `options.proposalHash` is missing.
+ * @throws Error when `options.proposalHash` is missing (`assertApproveProposalHash`).
  */
 export function buildApproveAction(options: BuildApproveActionOptions): Action {
-  const proposer = Name.from(options.proposer).toString(),
-    proposalName = Name.from(options.proposalName).toString()
-
-  if (options.proposalHash == null) {
-    throw new Error(
-      `${MISSING_PROPOSAL_HASH_ERROR}: ${proposer}/${proposalName}`
-    )
-  }
-
   const level = permissionLevel(options.level),
     data: SysioContracts.SysioMsigApproveAction = {
-      proposer,
-      proposal_name: proposalName,
+      proposer: Name.from(options.proposer).toString(),
+      proposal_name: Name.from(options.proposalName).toString(),
       level: {
         actor: level.actor.toString(),
         permission: level.permission.toString()
       },
-      proposal_hash: Checksum256.from(options.proposalHash).toString()
+      proposal_hash: asOption(options.proposalHash)
+        .map(hash => Checksum256.from(hash).toString())
+        .getOrUndefined()
     }
 
   return assertEncodedAction(

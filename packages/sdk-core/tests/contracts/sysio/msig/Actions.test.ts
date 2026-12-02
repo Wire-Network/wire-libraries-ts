@@ -128,11 +128,11 @@ describe("msig action builders", () => {
 
     // @ts-expect-error proposalHash is required.
     expect(() => buildApproveAction(approval)).toThrow(
-      "sysio.msig::approve requires proposalHash, the sha256 of the proposed transaction: alice/upgrade1"
+      "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction: alice/upgrade1"
     )
     expect(() =>
       buildApproveAction({ ...approval, proposalHash: null })
-    ).toThrow(/requires proposalHash/)
+    ).toThrow(/requires proposal_hash/)
   })
 
   test("builds unapprove with signer authorization", () => {

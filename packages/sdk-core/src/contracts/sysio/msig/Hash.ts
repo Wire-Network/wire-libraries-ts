@@ -1,6 +1,7 @@
 import { match } from "ts-pattern"
 
 import { Checksum256 } from "../../../chain/Checksum.js"
+import type * as SysioContracts from "../../../types/SysioContractTypes.js"
 
 import type { MsigProposal } from "./Structs.js"
 import type { MsigCapabilities, ProposalHashVerification } from "./Types.js"
@@ -8,6 +9,10 @@ import type { MsigCapabilities, ProposalHashVerification } from "./Types.js"
 /** Refusal of a proposal whose contents cannot be named; followed by the proposal and why. */
 const UNAPPROVABLE_PROPOSAL_ERROR =
   "Cannot name the contents of multisig proposal"
+
+/** Refusal of an approval that names no proposal contents; followed by the proposal. */
+const MISSING_PROPOSAL_HASH_ERROR =
+  "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction"
 
 function checksumOrNull(value: Checksum256 | null): Checksum256 | null {
   return value ? Checksum256.from(value) : null
@@ -107,6 +112,12 @@ export function verifyProposalHash(
  * the proposal the approver reviewed: the approval then names those contents,
  * and `sysio.msig::approve` records it only while the proposal holds them.
  *
+ * Rows that record no `trx_hash` are refused: proposals stored by a
+ * `sysio.msig` from before chunked storage, or by another msig deployment. For
+ * those, review the inline `packed_transaction` and approve
+ * `hashProposalPackedTransaction(proposal)` of the same proposal; the contract
+ * checks that hash against the inline bytes.
+ *
  * @param proposal - The proposal the approver read, with its packed transaction
  *   and `trx_hash`.
  * @returns The hash of the packed transaction, equal to the proposal's `trx_hash`.
@@ -122,4 +133,22 @@ export function assertProposalHash(proposal: MsigProposal): Checksum256 {
           `(packed transaction hash ${actual}, trx_hash ${expected})`
       )
     })
+}
+
+/**
+ * Refuses `sysio.msig::approve` data that carries no `proposal_hash`. The
+ * approve codec runs it before encoding, so the system-contract proxy never
+ * falls back to the deployed ABI with such data.
+ *
+ * @param data - The approve data.
+ * @throws Error when `data.proposal_hash` is missing or null.
+ */
+export function assertApproveProposalHash(
+  data: SysioContracts.SysioMsigApproveAction
+): void {
+  if (data.proposal_hash == null) {
+    throw new Error(
+      `${MISSING_PROPOSAL_HASH_ERROR}: ${data.proposer}/${data.proposal_name}`
+    )
+  }
 }

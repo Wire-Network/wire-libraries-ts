@@ -3,8 +3,14 @@ import { Transaction } from "@wireio/sdk-core/chain/Transaction"
 import { Serializer } from "@wireio/sdk-core/serializer"
 import { contracts } from "@wireio/sdk-core"
 
-const { assertProposalHash, buildApproveAction, MsigApprove, MsigProposal } =
-  contracts.sysio.msig
+const {
+  assertApproveProposalHash,
+  assertProposalHash,
+  buildApproveAction,
+  hashProposalPackedTransaction,
+  MsigApprove,
+  MsigProposal
+} = contracts.sysio.msig
 
 /** The transaction every case proposes. */
 const proposed = Transaction.from({
@@ -46,7 +52,7 @@ describe("assertProposalHash", () => {
     expect(data.proposal_hash.equals(proposed.id)).toBe(true)
   })
 
-  test("refuses a proposal read without its trx_hash", () => {
+  test("refuses a proposal read without its trx_hash, which its inline bytes still name", () => {
     const proposal = MsigProposal.from({
       proposal_name: "upgrade1",
       packed_transaction: packedTransaction
@@ -54,6 +60,9 @@ describe("assertProposalHash", () => {
 
     expect(() => assertProposalHash(proposal)).toThrow(
       /Cannot name the contents of multisig proposal upgrade1: missing-expected-hash/
+    )
+    expect(hashProposalPackedTransaction(proposal).equals(proposed.id)).toBe(
+      true
     )
   })
 
@@ -80,6 +89,36 @@ describe("assertProposalHash", () => {
 
     expect(() => assertProposalHash(proposal)).toThrow(
       /Cannot name the contents of multisig proposal upgrade1: missing-packed-transaction/
+    )
+  })
+})
+
+describe("assertApproveProposalHash", () => {
+  const approval = {
+    proposer: "alice",
+    proposal_name: "upgrade1",
+    level: { actor: "bob", permission: "active" }
+  }
+
+  test("passes approve data that carries a proposal hash", () => {
+    expect(() =>
+      assertApproveProposalHash({
+        ...approval,
+        proposal_hash: proposed.id.toString()
+      })
+    ).not.toThrow()
+  })
+
+  test.each([
+    ["absent", approval],
+    ["null", { ...approval, proposal_hash: null }]
+  ])("refuses approve data with an %s proposal hash", (_, data) => {
+    expect(() =>
+      assertApproveProposalHash(
+        data as Parameters<typeof assertApproveProposalHash>[0]
+      )
+    ).toThrow(
+      "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction: alice/upgrade1"
     )
   })
 })

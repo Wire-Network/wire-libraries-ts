@@ -164,20 +164,47 @@ describe("system contract proxy", () => {
     ).toBe(true)
   })
 
-  test("encodes no approval that omits its proposal hash synchronously", () => {
-    const msig = contracts.sysio.getSysioContract(SysioContractName.msig),
-      data = {
+  describe("refuses an approval without its proposal hash", () => {
+    const approval = {
         proposer: "alice",
         proposal_name: "upgrade1",
         level: { actor: "bob", permission: "active" }
       },
-      prepared = msig.actions.approve.prepare(
-        data as SysioContracts.SysioMsigApproveAction,
-        { authorization: ["bob@active"] }
-      )
+      missingHashes = [
+        ["absent", approval],
+        ["null", { ...approval, proposal_hash: null }]
+      ] as const,
+      refusal =
+        "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction: alice/upgrade1"
 
-    expect(prepared).not.toBeInstanceOf(Action)
-    expect(prepared).toMatchObject({ name: "approve", data })
+    test.each(missingHashes)("prepare throws on an %s hash", (_, data) => {
+      const msig = contracts.sysio.getSysioContract(SysioContractName.msig)
+
+      expect(() =>
+        msig.actions.approve.prepare(
+          data as SysioContracts.SysioMsigApproveAction,
+          { authorization: ["bob@active"] }
+        )
+      ).toThrow(refusal)
+    })
+
+    test.each(missingHashes)(
+      "invoke rejects an %s hash before pushing a transaction",
+      async (_, data) => {
+        const api = createMockApi(),
+          msig = contracts.sysio.getSysioContract(SysioContractName.msig, {
+            client: api
+          })
+
+        await expect(
+          msig.actions.approve.invoke(
+            data as SysioContracts.SysioMsigApproveAction,
+            { authorization: ["bob@active"] }
+          )
+        ).rejects.toThrow(refusal)
+        expect(api.pushTransaction).not.toHaveBeenCalled()
+      }
+    )
   })
 
   test("prepares complete msig transactions despite inherited ABI fields", () => {
@@ -325,16 +352,30 @@ describe("system contract proxy", () => {
   test("falls back to a typed AnyAction when synchronous encoding fails", () => {
     const msig = contracts.sysio.getSysioContract(SysioContractName.msig),
       data = {},
-      prepared = msig.actions.approve.prepare(data as any)
+      prepared = msig.actions.cancel.prepare(data as any)
 
     expect(prepared).not.toBeInstanceOf(Action)
     expect(prepared).toMatchObject({
       contract: SysioContractName.msig,
       account: "sysio.msig",
-      name: "approve",
+      name: "cancel",
       authorization: [],
       data
     })
+  })
+
+  test("invokes the raw payload when synchronous encoding fails", async () => {
+    const api = createMockApi(),
+      msig = contracts.sysio.getSysioContract(SysioContractName.msig, {
+        client: api
+      }),
+      data = {}
+
+    await msig.actions.cancel.invoke(data as any)
+
+    const [prepared] = api.pushTransaction.mock.calls[0]
+    expect(prepared).not.toBeInstanceOf(Action)
+    expect(prepared).toMatchObject({ name: "cancel", data })
   })
 
   test("prepares generated contracts without hand-written codecs", () => {
