@@ -31,11 +31,17 @@ export interface SysioAndonPullAction {
   reason: string
 }
 
+/** sysio.andon::pullcustody (action) */
+export interface SysioAndonPullcustodyAction {
+  reason: string
+}
+
 /** sysio.andon - action + table surface for the typed contract client. */
 export interface SysioAndonContract {
   actions: {
     clear: SysioAndonClearAction
     pull: SysioAndonPullAction
+    pullcustody: SysioAndonPullcustodyAction
   }
   tables: {
     cord: SysioAndonCordStateType
@@ -49,7 +55,7 @@ export enum SysioAuthexChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.authex::createlink (action) */
@@ -331,7 +337,7 @@ export interface SysioBiosContract {
 /** sysio.bond::escrow_kind (enum, uint8) */
 export enum SysioBondEscrowKind {
   BOUNTY = 0,
-  HOLD_BOND = 1
+  HOLD_BOND = 1,
 }
 
 /** sysio.bond::request_state (enum, uint8) */
@@ -341,7 +347,8 @@ export enum SysioBondRequestState {
   APPROVED = 2,
   HELD = 3,
   VALID = 4,
-  INVALID = 5
+  INVALID = 5,
+  WITHDRAWN = 6,
 }
 
 /** sysio.bond::accept (action) */
@@ -536,6 +543,11 @@ export interface SysioBondWireKeyType {
   issuer: string
 }
 
+/** sysio.bond::withdraw (action) */
+export interface SysioBondWithdrawAction {
+  request_id: number | string
+}
+
 /** sysio.bond::yield_pool (type) */
 export interface SysioBondYieldPoolType {
   received: number | string
@@ -561,6 +573,7 @@ export interface SysioBondContract {
     rslvvalid: SysioBondRslvvalidAction
     setconfig: SysioBondSetconfigAction
     sweepyield: SysioBondSweepyieldAction
+    withdraw: SysioBondWithdrawAction
   }
   tables: {
     bondconfig: SysioBondBondConfigType
@@ -580,7 +593,7 @@ export enum SysioChainsChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.chains::activchain (action) */
@@ -647,7 +660,14 @@ export interface SysioChainsContract {
 export enum SysioChalgDisputestatus {
   DISPUTE_STATUS_UNKNOWN = 0,
   DISPUTE_STATUS_OPEN = 1,
-  DISPUTE_STATUS_RESOLVED = 2
+  DISPUTE_STATUS_RESOLVED = 2,
+}
+
+/** sysio.chalg::addcands (action) */
+export interface SysioChalgAddcandsAction {
+  chain_code: number | string
+  epoch_index: number
+  candidates: SysioChalgDisputeCandidateType[]
 }
 
 /** sysio.chalg::chkdispute (action) */
@@ -716,6 +736,7 @@ export interface SysioChalgVotedisputeAction {
 /** sysio.chalg - action + table surface for the typed contract client. */
 export interface SysioChalgContract {
   actions: {
+    addcands: SysioChalgAddcandsAction
     chkdispute: SysioChalgChkdisputeAction
     opendispute: SysioChalgOpendisputeAction
     slashop: SysioChalgSlashopAction
@@ -734,7 +755,7 @@ export enum SysioCounclCleanupMode {
   NONE = 0,
   INIT_ABORT = 1,
   ACTIVE_ABORT = 2,
-  COMPLETED = 3
+  COMPLETED = 3,
 }
 
 /** sysio.councl::cleanup_stage (enum, uint8) */
@@ -746,7 +767,7 @@ export enum SysioCounclCleanupStage {
   FLIGHTS = 4,
   BALLOTS = 5,
   COUNCIL = 6,
-  COMPLETE = 7
+  COMPLETE = 7,
 }
 
 /** sysio.councl::election_phase (enum, uint8) */
@@ -756,14 +777,14 @@ export enum SysioCounclElectionPhase {
   VOTING = 2,
   TABULATING = 3,
   CONTINUING = 4,
-  DONE = 5
+  DONE = 5,
 }
 
 /** sysio.councl::election_tier (enum, uint8) */
 export enum SysioCounclElectionTier {
   T1 = 1,
   T2 = 2,
-  T3 = 3
+  T3 = 3,
 }
 
 /** sysio.councl::init_phase (enum, uint8) */
@@ -771,7 +792,7 @@ export enum SysioCounclInitPhase {
   REG = 0,
   LOADING = 1,
   READY = 2,
-  CLEANING = 3
+  CLEANING = 3,
 }
 
 /** sysio.councl::addcandidate (action) */
@@ -850,7 +871,8 @@ export interface SysioCounclElectionStateType {
 }
 
 /** sysio.councl::finalizeinit (action) */
-export interface SysioCounclFinalizeinitAction {}
+export interface SysioCounclFinalizeinitAction {
+}
 
 /** sysio.councl::flight_row (type) */
 export interface SysioCounclFlightRowType {
@@ -896,7 +918,8 @@ export interface SysioCounclRepcandidateAction {
 }
 
 /** sysio.councl::reset (action) */
-export interface SysioCounclResetAction {}
+export interface SysioCounclResetAction {
+}
 
 /** sysio.councl::rmcandidate (action) */
 export interface SysioCounclRmcandidateAction {
@@ -991,6 +1014,570 @@ export interface SysioCounclContract {
   }
 }
 
+// ── sysio.cust ──
+
+/** sysio.cust::admission (enum, int32) */
+export enum SysioCustAdmission {
+  TOKEN_ADMISSION_UNSPECIFIED = 0,
+  TOKEN_ADMISSION_ENABLED = 1,
+  TOKEN_ADMISSION_DRAIN = 2,
+}
+
+/** sysio.cust::attestation_type (enum, int32) */
+export enum SysioCustAttestationType {
+  ATTESTATION_TYPE_UNSPECIFIED = 0,
+  ATTESTATION_TYPE_OPERATOR_ACTION = 2001,
+  ATTESTATION_TYPE_OPERATORS = 60947,
+  ATTESTATION_TYPE_BATCH_OPERATOR_GROUPS = 60943,
+  ATTESTATION_TYPE_NODE_OWNER_REG = 60949,
+  ATTESTATION_TYPE_SYNDICATE_LIQ = 60963,
+  ATTESTATION_TYPE_LIQ_YIELD = 60964,
+  ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965,
+  ATTESTATION_TYPE_TOKEN_CONFIG = 60966,
+  ATTESTATION_TYPE_TOKEN_CONFIG_RESULT = 60967,
+  ATTESTATION_TYPE_SYNDICATE_TOKEN = 60968,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN = 60969,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN_CANCEL = 60970,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN_RESULT = 60971,
+  ATTESTATION_TYPE_TOKEN_CUSTODY_INCIDENT = 60972,
+}
+
+/** sysio.cust::bond_effect (enum, uint8) */
+export enum SysioCustBondEffect {
+  REQUESTED = 0,
+  CHALLENGED = 1,
+  ACKNOWLEDGED = 2,
+  FORFEIT_CLAIMED = 3,
+  REFUND_READY = 4,
+  WITHDRAWAL_CONFIRMED = 5,
+}
+
+/** sysio.cust::config_refusal (enum, int32) */
+export enum SysioCustConfigRefusal {
+  TOKEN_CONFIG_REFUSAL_NONE = 0,
+  TOKEN_CONFIG_REFUSAL_REVISION_NOT_NEXT = 1,
+  TOKEN_CONFIG_REFUSAL_UNSUPPORTED_TOKEN_PROGRAM = 2,
+  TOKEN_CONFIG_REFUSAL_INVALID_MINT = 3,
+  TOKEN_CONFIG_REFUSAL_MINT_AUTHORITY_PRESENT = 4,
+  TOKEN_CONFIG_REFUSAL_FREEZE_AUTHORITY_PRESENT = 5,
+  TOKEN_CONFIG_REFUSAL_DECIMALS_MISMATCH = 6,
+  TOKEN_CONFIG_REFUSAL_EXCLUDED_MINT = 7,
+  TOKEN_CONFIG_REFUSAL_IDENTITY_CHANGED = 8,
+  TOKEN_CONFIG_REFUSAL_INVALID_VAULT = 9,
+  TOKEN_CONFIG_REFUSAL_INVALID_LIMITS = 10,
+  TOKEN_CONFIG_REFUSAL_INCIDENT_NOT_CLEARABLE = 11,
+  TOKEN_CONFIG_REFUSAL_OUTPOST_NOT_LAUNCHED = 12,
+}
+
+/** sysio.cust::config_status (enum, int32) */
+export enum SysioCustConfigStatus {
+  TOKEN_CONFIG_STATUS_UNSPECIFIED = 0,
+  TOKEN_CONFIG_STATUS_APPLIED = 1,
+  TOKEN_CONFIG_STATUS_REFUSED = 2,
+}
+
+/** sysio.cust::deposit_state (enum, uint8) */
+export enum SysioCustDepositState {
+  HELD = 0,
+  CREDITED = 1,
+  REFUND_DUE = 2,
+  REFUND_QUEUED = 3,
+  REFUNDED = 4,
+  QUARANTINED = 5,
+}
+
+/** sysio.cust::desyndication_purpose (enum, int32) */
+export enum SysioCustDesyndicationPurpose {
+  DESYNDICATE_TOKEN_PURPOSE_UNSPECIFIED = 0,
+  DESYNDICATE_TOKEN_PURPOSE_WITHDRAWAL = 1,
+  DESYNDICATE_TOKEN_PURPOSE_REFUND = 2,
+}
+
+/** sysio.cust::desyndication_status (enum, int32) */
+export enum SysioCustDesyndicationStatus {
+  DESYNDICATE_TOKEN_STATUS_UNSPECIFIED = 0,
+  DESYNDICATE_TOKEN_STATUS_PAID = 1,
+  DESYNDICATE_TOKEN_STATUS_CANCELLED = 2,
+}
+
+/** sysio.cust::event_state (enum, uint8) */
+export enum SysioCustEventState {
+  RETAINED = 0,
+  APPLIED = 1,
+  CONTRADICTED = 2,
+}
+
+/** sysio.cust::incident_cause (enum, uint8) */
+export enum SysioCustIncidentCause {
+  SEQUENCE_GAP = 0,
+  CONTRADICTION = 1,
+  LIABILITY_MISMATCH = 2,
+  SHORTFALL = 3,
+  VAULT_FROZEN_REPORTED = 4,
+  SHORTFALL_REPORTED = 5,
+  CONTRADICTION_REPORTED = 6,
+  INVALID_UNDERWRITING = 7,
+}
+
+/** sysio.cust::account_key (type) */
+export interface SysioCustAccountKeyType {
+  pair: SysioCustPairKeyType
+  holder: string
+}
+
+/** sysio.cust::account_row (type) */
+export interface SysioCustAccountRowType {
+  amount: number | string
+}
+
+/** sysio.cust::bucket (type) */
+export interface SysioCustBucketType {
+  level: number | string
+  last_refill: number | string
+}
+
+/** sysio.cust::bucket_row (type) */
+export interface SysioCustBucketRowType {
+  intake: SysioCustBucketType
+  withdrawal: SysioCustBucketType
+}
+
+/** sysio.cust::canceldesynd (action) */
+export interface SysioCustCanceldesyndAction {
+  chain_code: string
+  token_code: string
+  desyndication_id: number | string
+}
+
+/** sysio.cust::chain_hold_key (type) */
+export interface SysioCustChainHoldKeyType {
+  chain_code: number | string
+}
+
+/** sysio.cust::chain_hold_row (type) */
+export interface SysioCustChainHoldRowType {
+  epoch: number
+  envelope_digest: string
+  type: SysioCustAttestationType | keyof typeof SysioCustAttestationType
+}
+
+/** sysio.cust::challenge (action) */
+export interface SysioCustChallengeAction {
+  challenger: string
+  chain_code: string
+  token_code: string
+  sequence: number | string
+}
+
+/** sysio.cust::claimforfeit (action) */
+export interface SysioCustClaimforfeitAction {
+  chain_code: string
+  token_code: string
+  sequence: number | string
+}
+
+/** sysio.cust::clear (action) */
+export interface SysioCustClearAction {
+  chain_code: string
+  token_code: string
+}
+
+/** sysio.cust::clearchain (action) */
+export interface SysioCustClearchainAction {
+  chain_code: string
+}
+
+/** sysio.cust::config_row (type) */
+export interface SysioCustConfigRowType {
+  pair: SysioCustPairKeyType
+  mint: string
+  vault: string
+  outpost: string
+  decimals: number
+  revision: number | string
+  current: SysioCustPolicyType
+  pending_revision: number | string
+  pending: SysioCustPolicyType
+  pending_digest: string
+  clear_incident_sequence: number | string
+  minimum_deposit: number | string
+  minimum_withdrawal: number | string
+  receipt_limit: number
+  audit_seconds: number
+  last_status: SysioCustConfigStatus | keyof typeof SysioCustConfigStatus
+  last_refusal: SysioCustConfigRefusal | keyof typeof SysioCustConfigRefusal
+}
+
+/** sysio.cust::confirmbond (action) */
+export interface SysioCustConfirmbondAction {
+  deposit_key: SysioCustReceiptKeyType
+  effect: SysioCustBondEffect | keyof typeof SysioCustBondEffect
+}
+
+/** sysio.cust::crank (action) */
+export interface SysioCustCrankAction {
+  chain_code: string
+  token_code: string
+  limit: number
+}
+
+/** sysio.cust::deposit_row (type) */
+export interface SysioCustDepositRowType {
+  key: SysioCustReceiptKeyType
+  depositor: string
+  gross: number | string
+  max_fee: number | string
+  fee: number | string
+  revision: number | string
+  intake_burst: number | string
+  intake_refill: number | string
+  liqsol_per_token: number | string
+  challenge_window_sec: number
+  underwriting_timeout_sec: number
+  challenge_extra: number | string
+  epoch: number
+  envelope_digest: string
+  request_id: number | string
+  requested: boolean
+  bond_settled: boolean
+  invalid_underwriting: boolean
+  audit_until: number | string
+  state: SysioCustDepositState | keyof typeof SysioCustDepositState
+}
+
+/** sysio.cust::fee_row (type) */
+export interface SysioCustFeeRowType {
+  amount: number | string
+}
+
+/** sysio.cust::forfeit_row (type) */
+export interface SysioCustForfeitRowType {
+  request_id: number | string
+  amount: number | string
+}
+
+/** sysio.cust::inbox_row (type) */
+export interface SysioCustInboxRowType {
+  key: SysioCustReceiptKeyType
+  type: SysioCustAttestationType | keyof typeof SysioCustAttestationType
+  content_digest: string
+  epoch: number
+  envelope_digest: string
+  status: SysioCustEventState | keyof typeof SysioCustEventState
+  data: string
+  audit_until: number | string
+  incident_group: number | string
+}
+
+/** sysio.cust::incident_audit_row (type) */
+export interface SysioCustIncidentAuditRowType {
+  audit_until: number | string
+  remaining: number | string
+}
+
+/** sysio.cust::incident_evidence (type) */
+export interface SysioCustIncidentEvidenceType {
+  cause: SysioCustIncidentCause | keyof typeof SysioCustIncidentCause
+  expected_sequence: number | string
+  seen_sequence: number | string
+  accounted: string
+  liability: number | string
+  vault_balance: number | string
+  vault_balance_observed: boolean
+  epoch: number
+  envelope_digest: string
+  content_digest: string
+  first_content_digest: string
+  vault: string
+  desyndication_id: number | string
+  desyndication_known: boolean
+  observed_desyndication_status: SysioCustDesyndicationStatus | keyof typeof SysioCustDesyndicationStatus
+  desyndication_sent_epoch: number
+}
+
+/** sysio.cust::incident_row (type) */
+export interface SysioCustIncidentRowType {
+  opened_at: number | string
+  retained_high: number | string
+  retained_digests: number
+  overflow_arrivals: number | string
+  proof_required_after: number | string
+  requires_solvency_proof: boolean
+  outpost_incident_sequence: number | string
+  audit_group: number | string
+  audit_count: number | string
+  invalid_underwriting_count: number | string
+  outpost_clear_applied: boolean
+  causes: SysioCustIncidentEvidenceType[]
+}
+
+/** sysio.cust::onevent (action) */
+export interface SysioCustOneventAction {
+  chain_code: number | string
+  type: SysioCustAttestationType | keyof typeof SysioCustAttestationType
+  data: string
+  epoch: number
+  digest: string
+}
+
+/** sysio.cust::pair_key (type) */
+export interface SysioCustPairKeyType {
+  chain_code: number | string
+  token_code: number | string
+}
+
+/** sysio.cust::parked_key (type) */
+export interface SysioCustParkedKeyType {
+  pair: SysioCustPairKeyType
+  depositor: string
+}
+
+/** sysio.cust::parked_row (type) */
+export interface SysioCustParkedRowType {
+  amount: number | string
+}
+
+/** sysio.cust::policy (type) */
+export interface SysioCustPolicyType {
+  mode: SysioCustAdmission | keyof typeof SysioCustAdmission
+  min_deposit: number | string
+  max_deposit: number | string
+  position_cap: number | string
+  intake_burst: number | string
+  intake_refill: number | string
+  withdrawal_burst: number | string
+  withdrawal_refill: number | string
+  min_withdrawal: number | string
+  deposit_fee_bps: number
+  withdrawal_fee_bps: number
+  withdrawal_flat_fee: number | string
+  liqsol_per_token: number | string
+  challenge_window_sec: number
+  underwriting_timeout_sec: number
+  challenge_extra: number | string
+}
+
+/** sysio.cust::prune (action) */
+export interface SysioCustPruneAction {
+  chain_code: string
+  token_code: string
+  event_from: number | string
+  deposit_from: number | string
+  desyndication_from: number | string
+  limit: number
+}
+
+/** sysio.cust::quote (action) */
+export interface SysioCustQuoteAction {
+  chain_code: string
+  token_code: string
+  gross: number | string
+}
+
+/** sysio.cust::receipt_key (type) */
+export interface SysioCustReceiptKeyType {
+  chain_code: number | string
+  token_code: number | string
+  id: number | string
+}
+
+/** sysio.cust::recredit (action) */
+export interface SysioCustRecreditAction {
+  chain_code: string
+  token_code: string
+  desyndication_id: number | string
+}
+
+/** sysio.cust::refund (action) */
+export interface SysioCustRefundAction {
+  holder: string
+  chain_code: string
+  token_code: string
+  sequence: number | string
+}
+
+/** sysio.cust::refund_work_row (type) */
+export interface SysioCustRefundWorkRowType {
+  key: SysioCustReceiptKeyType
+}
+
+/** sysio.cust::replay (action) */
+export interface SysioCustReplayAction {
+  chain_code: string
+  token_code: string
+  limit: number
+}
+
+/** sysio.cust::replay_diagnostic (type) */
+export interface SysioCustReplayDiagnosticType {
+  sequence: number | string
+  type: SysioCustAttestationType | keyof typeof SysioCustAttestationType
+  epoch: number
+  envelope_digest: string
+  event_digest: string
+  first_event_digest: string
+  conflicting: boolean
+}
+
+/** sysio.cust::retsent (action) */
+export interface SysioCustRetsentAction {
+  chain_code: number | string
+  epoch: number
+  shipped: SysioCustShipmentType[]
+}
+
+/** sysio.cust::return_row (type) */
+export interface SysioCustReturnRowType {
+  key: SysioCustReceiptKeyType
+  purpose: SysioCustDesyndicationPurpose | keyof typeof SysioCustDesyndicationPurpose
+  holder: string
+  recipient: string
+  revision: number | string
+  deposit_sequence: number | string
+  gross: number | string
+  fee: number | string
+  net: number | string
+  created_epoch: number
+  sent_epoch: number
+  digest: string
+  cancellation_requested: boolean
+  status: SysioCustDesyndicationStatus | keyof typeof SysioCustDesyndicationStatus
+  result_sequence: number | string
+  result_epoch: number
+  result_digest: string
+  contradiction_sequence: number | string
+  contradiction_digest: string
+  audit_until: number | string
+  credit_pending: boolean
+}
+
+/** sysio.cust::setaudit (action) */
+export interface SysioCustSetauditAction {
+  chain_code: string
+  token_code: string
+  receipt_limit: number
+  audit_seconds: number
+}
+
+/** sysio.cust::setconfig (action) */
+export interface SysioCustSetconfigAction {
+  chain_code: string
+  token_code: string
+  settings: SysioCustPolicyType
+  clear_incident_sequence: number | string
+}
+
+/** sysio.cust::shipment (type) */
+export interface SysioCustShipmentType {
+  token_code: number | string
+  desyndication_id: number | string
+  digest: string
+}
+
+/** sysio.cust::stat_row (type) */
+export interface SysioCustStatRowType {
+  issued: number | string
+  held: string
+  unpaid_withdrawals: number | string
+  unpaid_refunds: number | string
+  withheld_cancellations: number | string
+  forfeited_liqsol: number | string
+  receipt_count: number | string
+  event_sequence: number | string
+  desyndication_id: number | string
+  vault_balance: number | string
+  liability: number | string
+  solvency_sequence: number | string
+  vault_balance_observed: boolean
+  incident: boolean
+}
+
+/** sysio.cust::sweep (action) */
+export interface SysioCustSweepAction {
+  holder: string
+  chain_code: string
+  token_code: string
+}
+
+/** sysio.cust::transfer (action) */
+export interface SysioCustTransferAction {
+  from: string
+  to: string
+  chain_code: string
+  token_code: string
+  amount: number | string
+  memo: string
+}
+
+/** sysio.cust::withdraw (action) */
+export interface SysioCustWithdrawAction {
+  holder: string
+  chain_code: string
+  token_code: string
+  gross: number | string
+  max_fee: number | string
+}
+
+/** sysio.cust::withdrawal_quote (type) */
+export interface SysioCustWithdrawalQuoteType {
+  fee: number | string
+  net: number | string
+}
+
+/** sysio.cust::work_cursor_row (type) */
+export interface SysioCustWorkCursorRowType {
+  sequence: number | string
+}
+
+/** sysio.cust::work_row (type) */
+export interface SysioCustWorkRowType {
+  key: SysioCustReceiptKeyType
+}
+
+/** sysio.cust - action + table surface for the typed contract client. */
+export interface SysioCustContract {
+  actions: {
+    canceldesynd: SysioCustCanceldesyndAction
+    challenge: SysioCustChallengeAction
+    claimforfeit: SysioCustClaimforfeitAction
+    clear: SysioCustClearAction
+    clearchain: SysioCustClearchainAction
+    confirmbond: SysioCustConfirmbondAction
+    crank: SysioCustCrankAction
+    onevent: SysioCustOneventAction
+    prune: SysioCustPruneAction
+    quote: SysioCustQuoteAction
+    recredit: SysioCustRecreditAction
+    refund: SysioCustRefundAction
+    replay: SysioCustReplayAction
+    retsent: SysioCustRetsentAction
+    setaudit: SysioCustSetauditAction
+    setconfig: SysioCustSetconfigAction
+    sweep: SysioCustSweepAction
+    transfer: SysioCustTransferAction
+    withdraw: SysioCustWithdrawAction
+  }
+  tables: {
+    accounts: SysioCustAccountRowType
+    buckets: SysioCustBucketRowType
+    chainholds: SysioCustChainHoldRowType
+    closures: SysioCustIncidentAuditRowType
+    config: SysioCustConfigRowType
+    deposits: SysioCustDepositRowType
+    feepot: SysioCustFeeRowType
+    forfeits: SysioCustForfeitRowType
+    inbox: SysioCustInboxRowType
+    incidents: SysioCustIncidentRowType
+    parked: SysioCustParkedRowType
+    refundwork: SysioCustRefundWorkRowType
+    replaydiag: SysioCustReplayDiagnosticType
+    returns: SysioCustReturnRowType
+    stat: SysioCustStatRowType
+    work: SysioCustWorkRowType
+    workcursor: SysioCustWorkCursorRowType
+  }
+}
+
 // ── sysio.dclaim ──
 
 /** sysio.dclaim::ChainKind (enum, int32) */
@@ -998,7 +1585,7 @@ export enum SysioDclaimChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.dclaim::cap_config (type) */
@@ -1023,7 +1610,8 @@ export interface SysioDclaimImportCreditType {
 }
 
 /** sysio.dclaim::importdone (action) */
-export interface SysioDclaimImportdoneAction {}
+export interface SysioDclaimImportdoneAction {
+}
 
 /** sysio.dclaim::importseed (action) */
 export interface SysioDclaimImportseedAction {
@@ -1050,7 +1638,8 @@ export interface SysioDclaimPendingClaimType {
 }
 
 /** sysio.dclaim::setconfig (action) */
-export interface SysioDclaimSetconfigAction {}
+export interface SysioDclaimSetconfigAction {
+}
 
 /** sysio.dclaim::unmapped_key (type) */
 export interface SysioDclaimUnmappedKeyType {
@@ -1090,7 +1679,7 @@ export enum SysioEpochEmissionsblockreason {
   EMISSIONS_BLOCK_REASON_CONFIG_MISSING = 1,
   EMISSIONS_BLOCK_REASON_STATE_UNINITIALIZED = 2,
   EMISSIONS_BLOCK_REASON_TREASURY_EXHAUSTED = 3,
-  EMISSIONS_BLOCK_REASON_BALANCE_INSUFFICIENT = 4
+  EMISSIONS_BLOCK_REASON_BALANCE_INSUFFICIENT = 4,
 }
 
 /** sysio.epoch::advance (action) */
@@ -1102,9 +1691,7 @@ export interface SysioEpochAdvanceAction {
 export interface SysioEpochBlocklogEntryType {
   epoch_index: number
   last_epoch_index: number
-  reason:
-    | SysioEpochEmissionsblockreason
-    | keyof typeof SysioEpochEmissionsblockreason
+  reason: SysioEpochEmissionsblockreason | keyof typeof SysioEpochEmissionsblockreason
   attempted_emission: number | string
   treasury_remaining: number | string
   sysio_balance: number | string
@@ -1504,7 +2091,7 @@ export interface SysioLiqContract {
 export enum SysioMsgchAttestationstatus {
   ATTESTATION_STATUS_PENDING = 0,
   ATTESTATION_STATUS_READY = 1,
-  ATTESTATION_STATUS_PROCESSED = 2
+  ATTESTATION_STATUS_PROCESSED = 2,
 }
 
 /** sysio.msgch::AttestationType (enum, int32) */
@@ -1516,7 +2103,14 @@ export enum SysioMsgchAttestationtype {
   ATTESTATION_TYPE_NODE_OWNER_REG = 60949,
   ATTESTATION_TYPE_SYNDICATE_LIQ = 60963,
   ATTESTATION_TYPE_LIQ_YIELD = 60964,
-  ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965
+  ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965,
+  ATTESTATION_TYPE_TOKEN_CONFIG = 60966,
+  ATTESTATION_TYPE_TOKEN_CONFIG_RESULT = 60967,
+  ATTESTATION_TYPE_SYNDICATE_TOKEN = 60968,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN = 60969,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN_CANCEL = 60970,
+  ATTESTATION_TYPE_DESYNDICATE_TOKEN_RESULT = 60971,
+  ATTESTATION_TYPE_TOKEN_CUSTODY_INCIDENT = 60972,
 }
 
 /** sysio.msgch::ChainKind (enum, int32) */
@@ -1524,20 +2118,20 @@ export enum SysioMsgchChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.msgch::EnvelopeStatus (enum, int32) */
 export enum SysioMsgchEnvelopestatus {
   ENVELOPE_STATUS_PENDING_DELIVERY = 0,
   ENVELOPE_STATUS_DELIVERED = 1,
-  ENVELOPE_STATUS_CONFIRMED = 2
+  ENVELOPE_STATUS_CONFIRMED = 2,
 }
 
 /** sysio.msgch::MessageDirection (enum, int32) */
 export enum SysioMsgchMessagedirection {
   MESSAGE_DIRECTION_INBOUND = 0,
-  MESSAGE_DIRECTION_OUTBOUND = 1
+  MESSAGE_DIRECTION_OUTBOUND = 1,
 }
 
 /** sysio.msgch::MessageStatus (enum, int32) */
@@ -1545,7 +2139,7 @@ export enum SysioMsgchMessagestatus {
   MESSAGE_STATUS_PENDING = 0,
   MESSAGE_STATUS_READY = 1,
   MESSAGE_STATUS_PROCESSED = 2,
-  MESSAGE_STATUS_CANCELLED = 3
+  MESSAGE_STATUS_CANCELLED = 3,
 }
 
 /** sysio.msgch::ChainId (type) */
@@ -1590,7 +2184,8 @@ export interface SysioMsgchBootchainAction {
 }
 
 /** sysio.msgch::bootstrap (action) */
-export interface SysioMsgchBootstrapAction {}
+export interface SysioMsgchBootstrapAction {
+}
 
 /** sysio.msgch::buildenv (action) */
 export interface SysioMsgchBuildenvAction {
@@ -1650,9 +2245,7 @@ export interface SysioMsgchMessageEntryType {
   epoch_index: number
   message_id: string
   previous_message_id: string
-  direction:
-    | SysioMsgchMessagedirection
-    | keyof typeof SysioMsgchMessagedirection
+  direction: SysioMsgchMessagedirection | keyof typeof SysioMsgchMessagedirection
   status: SysioMsgchMessagestatus | keyof typeof SysioMsgchMessagestatus
   raw_payload: string
   received_at: string
@@ -1716,9 +2309,7 @@ export interface SysioMsgchQueueReportKeyType {
 /** sysio.msgch::queueout (action) */
 export interface SysioMsgchQueueoutAction {
   chain_code: number | string
-  attest_type:
-    | SysioMsgchAttestationtype
-    | keyof typeof SysioMsgchAttestationtype
+  attest_type: SysioMsgchAttestationtype | keyof typeof SysioMsgchAttestationtype
   data: string
 }
 
@@ -1954,7 +2545,7 @@ export enum SysioOpregActiontype {
   ACTION_TYPE_DEPOSIT_REQUEST = 1,
   ACTION_TYPE_WITHDRAW_REQUEST = 2,
   ACTION_TYPE_WITHDRAW_REMIT = 3,
-  ACTION_TYPE_SLASH = 4
+  ACTION_TYPE_SLASH = 4,
 }
 
 /** sysio.opreg::ChainKind (enum, int32) */
@@ -1962,7 +2553,7 @@ export enum SysioOpregChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.opreg::OperatorStatus (enum, int32) */
@@ -1972,7 +2563,7 @@ export enum SysioOpregOperatorstatus {
   OPERATOR_STATUS_COOLDOWN = 2,
   OPERATOR_STATUS_ACTIVE = 3,
   OPERATOR_STATUS_TERMINATED = 240,
-  OPERATOR_STATUS_SLASHED = 241
+  OPERATOR_STATUS_SLASHED = 241,
 }
 
 /** sysio.opreg::OperatorType (enum, int32) */
@@ -1981,14 +2572,14 @@ export enum SysioOpregOperatortype {
   OPERATOR_TYPE_PRODUCER = 1,
   OPERATOR_TYPE_BATCH = 2,
   OPERATOR_TYPE_UNDERWRITER = 3,
-  OPERATOR_TYPE_CHALLENGER = 4
+  OPERATOR_TYPE_CHALLENGER = 4,
 }
 
 /** sysio.opreg::chain_service_status (enum, uint8) */
 export enum SysioOpregChainServiceStatus {
   SERVING = 0,
   LEFT = 1,
-  EVICTED = 2
+  EVICTED = 2,
 }
 
 /** sysio.opreg::ChainAddress (type) */
@@ -2190,7 +2781,8 @@ export interface SysioOpregProcessuwAction {
 }
 
 /** sysio.opreg::prune (action) */
-export interface SysioOpregPruneAction {}
+export interface SysioOpregPruneAction {
+}
 
 /** sysio.opreg::recorddel (action) */
 export interface SysioOpregRecorddelAction {
@@ -2224,9 +2816,7 @@ export interface SysioOpregRemitclaimKeyType {
 export interface SysioOpregServedChainType {
   account: string
   chain_code: string
-  status:
-    | SysioOpregChainServiceStatus
-    | keyof typeof SysioOpregChainServiceStatus
+  status: SysioOpregChainServiceStatus | keyof typeof SysioOpregChainServiceStatus
   joined_at_ms: number | string
   updated_at_ms: number | string
   status_reason: string
@@ -2860,13 +3450,13 @@ export enum SysioSyndChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.synd::bucket_direction (enum, uint8) */
 export enum SysioSyndBucketDirection {
   SYNDICATION = 0,
-  DESYNDICATION = 1
+  DESYNDICATION = 1,
 }
 
 /** sysio.synd::envelope_state (enum, uint8) */
@@ -2877,20 +3467,20 @@ export enum SysioSyndEnvelopeState {
   RELEASABLE = 3,
   HELD = 4,
   INVALID = 5,
-  DONE = 6
+  DONE = 6,
 }
 
 /** sysio.synd::item_kind (enum, uint8) */
 export enum SysioSyndItemKind {
   SYNDICATION = 0,
-  YIELD = 1
+  YIELD = 1,
 }
 
 /** sysio.synd::release_destination (enum, uint8) */
 export enum SysioSyndReleaseDestination {
   ACCOUNT = 0,
   PARKED = 1,
-  FEE_ONLY = 2
+  FEE_ONLY = 2,
 }
 
 /** sysio.synd::request_outcome (enum, uint8) */
@@ -2898,7 +3488,8 @@ export enum SysioSyndRequestOutcome {
   PENDING = 0,
   APPROVED = 1,
   VALID = 2,
-  INVALID = 3
+  INVALID = 3,
+  WITHDRAWAL_PENDING = 4,
 }
 
 /** sysio.synd::bucket_key (type) */
@@ -3020,7 +3611,8 @@ export interface SysioSyndImportCreditType {
 }
 
 /** sysio.synd::importdone (action) */
-export interface SysioSyndImportdoneAction {}
+export interface SysioSyndImportdoneAction {
+}
 
 /** sysio.synd::importsynd (action) */
 export interface SysioSyndImportsyndAction {
@@ -3226,9 +3818,7 @@ export interface SysioSyndReleaseReceiptType {
   fee: number | string
   net: number | string
   remaining: number | string
-  destination:
-    | SysioSyndReleaseDestination
-    | keyof typeof SysioSyndReleaseDestination
+  destination: SysioSyndReleaseDestination | keyof typeof SysioSyndReleaseDestination
   recipient: string
   parked_batch_id: number | string
 }
@@ -3255,6 +3845,13 @@ export interface SysioSyndReturnRowType {
   pubkey: string
   amount: number | string
   sent_epoch: number
+}
+
+/** sysio.synd::returnbounty (action) */
+export interface SysioSyndReturnbountyAction {
+  chain_code: string
+  token_code: string
+  epoch_index: number
 }
 
 /** sysio.synd::setconfig (action) */
@@ -3374,6 +3971,7 @@ export interface SysioSyndContract {
     reconcile: SysioSyndReconcileAction
     refundreturn: SysioSyndRefundreturnAction
     retsent: SysioSyndRetsentAction
+    returnbounty: SysioSyndReturnbountyAction
     setconfig: SysioSyndSetconfigAction
     sweep: SysioSyndSweepAction
     sweepyield: SysioSyndSweepyieldAction
@@ -3403,7 +4001,7 @@ export interface SysioSyndContract {
 export enum SysioSystemTrxMatchType {
   only = 0,
   first = 1,
-  any = 2
+  any = 2,
 }
 
 /** sysio.system::abi_hash (type) */
@@ -3700,7 +4298,8 @@ export interface SysioSystemInitAction {
 }
 
 /** sysio.system::initt5 (action) */
-export interface SysioSystemInitt5Action {}
+export interface SysioSystemInitt5Action {
+}
 
 /** sysio.system::key_weight (type) */
 export interface SysioSystemKeyWeightType {
@@ -3908,6 +4507,11 @@ export interface SysioSystemRegproducer2Action {
   location: number
 }
 
+/** sysio.system::retireacct (action) */
+export interface SysioSystemRetireacctAction {
+  account: string
+}
+
 /** sysio.system::rmvproducer (action) */
 export interface SysioSystemRmvproducerAction {
   producer: string
@@ -4010,7 +4614,8 @@ export interface SysioSystemSetsnpcfgAction {
 }
 
 /** sysio.system::settleduty (action) */
-export interface SysioSystemSettledutyAction {}
+export interface SysioSystemSettledutyAction {
+}
 
 /** sysio.system::snap_config (type) */
 export interface SysioSystemSnapConfigType {
@@ -4101,10 +4706,12 @@ export interface SysioSystemUpdateauthAction {
 }
 
 /** sysio.system::viewemitcfg (action) */
-export interface SysioSystemViewemitcfgAction {}
+export interface SysioSystemViewemitcfgAction {
+}
 
 /** sysio.system::viewepoch (action) */
-export interface SysioSystemViewepochAction {}
+export interface SysioSystemViewepochAction {
+}
 
 /** sysio.system::viewnodedist (action) */
 export interface SysioSystemViewnodedistAction {
@@ -4155,7 +4762,8 @@ export interface SysioSystemDelpeerkeyAction {
 }
 
 /** sysio.system::getpeerkeys (action) */
-export interface SysioSystemGetpeerkeysAction {}
+export interface SysioSystemGetpeerkeysAction {
+}
 
 /** sysio.system::peer_key (type) */
 export interface SysioSystemPeerKeyType {
@@ -4260,6 +4868,7 @@ export interface SysioSystemContract {
     regfinkey: SysioSystemRegfinkeyAction
     regproducer: SysioSystemRegproducerAction
     regproducer2: SysioSystemRegproducer2Action
+    retireacct: SysioSystemRetireacctAction
     rmvproducer: SysioSystemRmvproducerAction
     setabi: SysioSystemSetabiAction
     setacctcpu: SysioSystemSetacctcpuAction
@@ -4410,7 +5019,7 @@ export enum SysioTokensChainkind {
   CHAIN_KIND_UNKNOWN = 0,
   CHAIN_KIND_WIRE = 1,
   CHAIN_KIND_EVM = 2,
-  CHAIN_KIND_SVM = 3
+  CHAIN_KIND_SVM = 3,
 }
 
 /** sysio.tokens::TokenKind (enum, int32) */
@@ -4422,7 +5031,7 @@ export enum SysioTokensTokenkind {
   TOKEN_KIND_ERC1155 = 4,
   TOKEN_KIND_SPL = 5,
   TOKEN_KIND_SPL_NFT = 6,
-  TOKEN_KIND_LIQ = 7
+  TOKEN_KIND_LIQ = 7,
 }
 
 /** sysio.tokens::ChainAddress (type) */
@@ -4559,7 +5168,8 @@ export interface SysioWrapContract {
   actions: {
     exec: SysioWrapExecAction
   }
-  tables: {}
+  tables: {
+  }
 }
 
 // ── contract registry ──
@@ -4573,6 +5183,7 @@ export enum SysioContractName {
   chains = "chains",
   chalg = "chalg",
   councl = "councl",
+  cust = "cust",
   dclaim = "dclaim",
   epoch = "epoch",
   kicker = "kicker",
@@ -4586,7 +5197,7 @@ export enum SysioContractName {
   system = "system",
   token = "token",
   tokens = "tokens",
-  wrap = "wrap"
+  wrap = "wrap",
 }
 
 /** On-chain account per contract (default sysio.<name>; system/bios -> sysio). */
@@ -4598,6 +5209,7 @@ export const SysioContractAccount: Record<SysioContractName, string> = {
   [SysioContractName.chains]: "sysio.chains",
   [SysioContractName.chalg]: "sysio.chalg",
   [SysioContractName.councl]: "sysio.councl",
+  [SysioContractName.cust]: "sysio.cust",
   [SysioContractName.dclaim]: "sysio.dclaim",
   [SysioContractName.epoch]: "sysio.epoch",
   [SysioContractName.kicker]: "sysio.kicker",
@@ -4611,7 +5223,7 @@ export const SysioContractAccount: Record<SysioContractName, string> = {
   [SysioContractName.system]: "sysio",
   [SysioContractName.token]: "sysio.token",
   [SysioContractName.tokens]: "sysio.tokens",
-  [SysioContractName.wrap]: "sysio.wrap"
+  [SysioContractName.wrap]: "sysio.wrap",
 }
 
 /** Each contract -> its action+table surface, for the typed contract client. */
@@ -4623,6 +5235,7 @@ export interface SysioContractMapping {
   [SysioContractName.chains]: SysioChainsContract
   [SysioContractName.chalg]: SysioChalgContract
   [SysioContractName.councl]: SysioCounclContract
+  [SysioContractName.cust]: SysioCustContract
   [SysioContractName.dclaim]: SysioDclaimContract
   [SysioContractName.epoch]: SysioEpochContract
   [SysioContractName.kicker]: SysioKickerContract
@@ -4646,7 +5259,7 @@ export enum SysioBooleanDescriptorKind {
   /** An ABI array whose elements hold `bool` values. */
   array = "array",
   /** An ABI struct whose fields hold `bool` values. */
-  struct = "struct"
+  struct = "struct",
 }
 
 /** An ABI `bool`, which a JSON table row encodes as `0` or `1`. */
@@ -4704,639 +5317,26 @@ export interface SysioContractDefinition<Name extends SysioContractName> {
 export const SysioContractDefinitions: {
   readonly [Name in SysioContractName]: SysioContractDefinition<Name>
 } = {
-  [SysioContractName.andon]: {
-    name: SysioContractName.andon,
-    account: "sysio.andon",
-    actions: ["clear", "pull"],
-    tables: ["cord"],
-    tableBooleans: {
-      cord: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { pulled: { kind: SysioBooleanDescriptorKind.boolean } }
-      }
-    }
-  },
-  [SysioContractName.authex]: {
-    name: SysioContractName.authex,
-    account: "sysio.authex",
-    actions: ["createlink", "recordlink"],
-    tables: ["links"],
-    tableBooleans: {}
-  },
-  [SysioContractName.bios]: {
-    name: SysioContractName.bios,
-    account: "sysio",
-    actions: [
-      "activate",
-      "deleteauth",
-      "linkauth",
-      "newaccount",
-      "reqactivated",
-      "reqauth",
-      "setabi",
-      "setalimits",
-      "setcode",
-      "setfinalizer",
-      "setparams",
-      "setpriv",
-      "setprodkeys",
-      "setprods",
-      "unlinkauth",
-      "updateauth"
-    ],
-    tables: ["abihash", "codehash"],
-    tableBooleans: {}
-  },
-  [SysioContractName.bond]: {
-    name: SysioContractName.bond,
-    account: "sysio.bond",
-    actions: [
-      "accept",
-      "ack",
-      "addbounty",
-      "approve",
-      "claim",
-      "claimwire",
-      "hold",
-      "prune",
-      "request",
-      "requestkeep",
-      "rslvinvalid",
-      "rslvvalid",
-      "setconfig",
-      "sweepyield"
-    ],
-    tables: [
-      "bondconfig",
-      "bondcounters",
-      "bonds",
-      "escrows",
-      "requests",
-      "wireclaims",
-      "yieldpool"
-    ],
-    tableBooleans: {
-      bonds: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      escrows: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      requests: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          outcome_acknowledged: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.chains]: {
-    name: SysioContractName.chains,
-    account: "sysio.chains",
-    actions: ["activchain", "regchain", "setoutpost"],
-    tables: ["chains"],
-    tableBooleans: {
-      chains: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          is_depot: { kind: SysioBooleanDescriptorKind.boolean },
-          active: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.chalg]: {
-    name: SysioContractName.chalg,
-    account: "sysio.chalg",
-    actions: ["chkdispute", "opendispute", "slashop", "votedispute"],
-    tables: ["disputes", "disputevote"],
-    tableBooleans: {}
-  },
-  [SysioContractName.councl]: {
-    name: SysioContractName.councl,
-    account: "sysio.councl",
-    actions: [
-      "addcandidate",
-      "finalizeinit",
-      "loadtier",
-      "purge",
-      "repcandidate",
-      "reset",
-      "rmcandidate",
-      "settle",
-      "startinit",
-      "stir",
-      "syncnodes",
-      "vote"
-    ],
-    tables: [
-      "ballots",
-      "candidates",
-      "config",
-      "council",
-      "flights",
-      "roster",
-      "state",
-      "tier2",
-      "tier3"
-    ],
-    tableBooleans: {
-      ballots: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          votes: {
-            kind: SysioBooleanDescriptorKind.array,
-            items: {
-              kind: SysioBooleanDescriptorKind.struct,
-              fields: {
-                v1: { kind: SysioBooleanDescriptorKind.boolean },
-                v2: { kind: SysioBooleanDescriptorKind.boolean },
-                v3: { kind: SysioBooleanDescriptorKind.boolean }
-              }
-            }
-          }
-        }
-      },
-      candidates: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { elected: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      config: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          t2_scan_complete: { kind: SysioBooleanDescriptorKind.boolean },
-          t3_scan_complete: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      },
-      flights: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { automatic: { kind: SysioBooleanDescriptorKind.boolean } }
-      }
-    }
-  },
-  [SysioContractName.dclaim]: {
-    name: SysioContractName.dclaim,
-    account: "sysio.dclaim",
-    actions: ["claim", "importdone", "importseed", "linkswept", "setconfig"],
-    tables: ["capcfg", "capcounters", "pclaims", "unmapped"],
-    tableBooleans: {
-      capcfg: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          imported_complete: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.epoch]: {
-    name: SysioContractName.epoch,
-    account: "sysio.epoch",
-    actions: [
-      "advance",
-      "closebooks",
-      "finishadv",
-      "notetraffic",
-      "pause",
-      "resendroster",
-      "schbatchgps",
-      "setconfig",
-      "seteconomy",
-      "tickeconomy",
-      "unpause"
-    ],
-    tables: [
-      "blocklog",
-      "economycfg",
-      "economystate",
-      "epochcfg",
-      "epochstate",
-      "netgenesis",
-      "rostersent"
-    ],
-    tableBooleans: {
-      economystate: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { caught_up: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      epochstate: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { is_paused: { kind: SysioBooleanDescriptorKind.boolean } }
-      }
-    }
-  },
-  [SysioContractName.kicker]: {
-    name: SysioContractName.kicker,
-    account: "sysio.kicker",
-    actions: ["addpool", "kick", "rmpool", "setconfig", "setpool"],
-    tables: ["kickcfg", "kickpools"],
-    tableBooleans: {
-      kickpools: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          gift_overflow: { kind: SysioBooleanDescriptorKind.boolean },
-          spot_deviation: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.liq]: {
-    name: SysioContractName.liq,
-    account: "sysio.liq",
-    actions: [
-      "addyield",
-      "burn",
-      "claim",
-      "close",
-      "create",
-      "creditowed",
-      "mint",
-      "mintyield",
-      "queueyield",
-      "recredit",
-      "regliqpool",
-      "settle",
-      "transfer"
-    ],
-    tables: ["accounts", "liqpending", "stat", "yieldidx"],
-    tableBooleans: {}
-  },
-  [SysioContractName.msgch]: {
-    name: SysioContractName.msgch,
-    account: "sysio.msgch",
-    actions: [
-      "bootchain",
-      "bootstrap",
-      "buildenv",
-      "chkcons",
-      "deliver",
-      "evalcons",
-      "queueout",
-      "reportqueue",
-      "resolvedisp"
-    ],
-    tables: [
-      "attestations",
-      "attseq",
-      "envelopes",
-      "envlog",
-      "messages",
-      "outenvelopes",
-      "outpcons",
-      "outqueue",
-      "qreports"
-    ],
-    tableBooleans: {
-      outpcons: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          consensus_reached: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.msig]: {
-    name: SysioContractName.msig,
-    account: "sysio.msig",
-    actions: [
-      "approve",
-      "cancel",
-      "exec",
-      "getproposal",
-      "invalidate",
-      "propose",
-      "unapprove"
-    ],
-    tables: ["approvals", "approvals2", "invals", "propchunks", "proposal"],
-    tableBooleans: {}
-  },
-  [SysioContractName.opreg]: {
-    name: SysioContractName.opreg,
-    account: "sysio.opreg",
-    actions: [
-      "available",
-      "cancelwtdw",
-      "claimremit",
-      "claimyield",
-      "deposit",
-      "flushwtdw",
-      "joinchain",
-      "leavechain",
-      "processbatch",
-      "processprod",
-      "processuw",
-      "prune",
-      "recorddel",
-      "regoperator",
-      "setconfig",
-      "slash",
-      "sweepyield",
-      "termcheck",
-      "terminate",
-      "withdraw"
-    ],
-    tables: [
-      "dellog",
-      "opconfig",
-      "opcounters",
-      "operators",
-      "remitclaims",
-      "servchains",
-      "wtdwqueue",
-      "yielddebts",
-      "yieldpool"
-    ],
-    tableBooleans: {
-      dellog: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { delivered: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      operators: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          is_bootstrapped: { kind: SysioBooleanDescriptorKind.boolean },
-          recent_actions: {
-            kind: SysioBooleanDescriptorKind.array,
-            items: {
-              kind: SysioBooleanDescriptorKind.struct,
-              fields: { success: { kind: SysioBooleanDescriptorKind.boolean } }
-            }
-          }
-        }
-      }
-    }
-  },
-  [SysioContractName.roa]: {
-    name: SysioContractName.roa,
-    account: "sysio.roa",
-    actions: [
-      "activateroa",
-      "addpolicy",
-      "expandpolicy",
-      "extendpolicy",
-      "forcereg",
-      "giftram",
-      "newnameduser",
-      "newuser",
-      "nodeownfin",
-      "nodeownreg",
-      "raiseacctlim",
-      "reducepolicy",
-      "setacctlim",
-      "setbyteprice",
-      "setsysabi",
-      "setsyscode"
-    ],
-    tables: [
-      "acctlimcfg",
-      "nodeownerreg",
-      "nodeowners",
-      "policies",
-      "roastate",
-      "sponsorcount",
-      "sponsors"
-    ],
-    tableBooleans: {
-      roastate: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { is_active: { kind: SysioBooleanDescriptorKind.boolean } }
-      }
-    }
-  },
-  [SysioContractName.swap]: {
-    name: SysioContractName.swap,
-    account: "sysio.swap",
-    actions: [
-      "accrueyield",
-      "addliquidity",
-      "cancelyield",
-      "changefee",
-      "close",
-      "closeext",
-      "exchange",
-      "fundyield",
-      "inittoken",
-      "remliquidity",
-      "setconfig",
-      "setyield",
-      "sync",
-      "tickyield",
-      "transfer",
-      "withdraw"
-    ],
-    tables: [
-      "accounts",
-      "evodexacnts",
-      "evoindex",
-      "priceaccum",
-      "reservoirs",
-      "stat",
-      "swapconfig",
-      "yieldfunds",
-      "yieldpayouts"
-    ],
-    tableBooleans: {}
-  },
-  [SysioContractName.synd]: {
-    name: SysioContractName.synd,
-    account: "sysio.synd",
-    actions: [
-      "challenge",
-      "closeenv",
-      "crank",
-      "desyndicate",
-      "dropenv",
-      "emitdesynd",
-      "importdone",
-      "importsynd",
-      "linkswept",
-      "logburn",
-      "logintake",
-      "logparked",
-      "logrelease",
-      "onsynd",
-      "onyield",
-      "pruneenv",
-      "quotedesynd",
-      "reconcile",
-      "refundreturn",
-      "retsent",
-      "setconfig",
-      "sweep",
-      "sweepyield",
-      "sync",
-      "syncenv"
-    ],
-    tables: [
-      "buckets",
-      "envelopes",
-      "feepot",
-      "items",
-      "ledger",
-      "mismatch",
-      "parked",
-      "returns",
-      "syndconfig",
-      "syndcounters",
-      "syndcursors",
-      "syndstate",
-      "yieldpool"
-    ],
-    tableBooleans: {
-      syndstate: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          import_complete: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.system]: {
-    name: SysioContractName.system,
-    account: "sysio",
-    actions: [
-      "accrueepoch",
-      "actfinkey",
-      "activate",
-      "addnodeowner",
-      "claimnodedis",
-      "claimpay",
-      "deleteauth",
-      "delfinkey",
-      "forfeitduty",
-      "getsnaphash",
-      "init",
-      "initt5",
-      "limitauthchg",
-      "linkauth",
-      "newaccount",
-      "onblock",
-      "payepoch",
-      "rcrdduty",
-      "regfinkey",
-      "regproducer",
-      "regproducer2",
-      "rmvproducer",
-      "setabi",
-      "setacctcpu",
-      "setacctnet",
-      "setacctram",
-      "setalimits",
-      "setauthspon",
-      "setcode",
-      "setemitcfg",
-      "setinittime",
-      "setparams",
-      "setpriv",
-      "setprodkeys",
-      "setprods",
-      "setram",
-      "setscorecfg",
-      "setsnpcfg",
-      "settleduty",
-      "unlinkauth",
-      "unregprod",
-      "updateauth",
-      "viewemitcfg",
-      "viewepoch",
-      "viewnodedist",
-      "votesnaphash",
-      "wasmcfg",
-      "delpeerkey",
-      "getpeerkeys",
-      "regpeerkey",
-      "addsubjex",
-      "delsubjex",
-      "addtrxp",
-      "deltrxp"
-    ],
-    tables: [
-      "abihash",
-      "authsponcfg",
-      "authspons",
-      "authsponst",
-      "batchduty",
-      "codehash",
-      "dutystate",
-      "emissionmngr",
-      "emitcfg",
-      "epochlog",
-      "finalizers",
-      "finkeyidgen",
-      "finkeys",
-      "global",
-      "lastpropfins",
-      "nodecount",
-      "nodedist",
-      "payclaims",
-      "payclaimtot",
-      "prodsched",
-      "prodscorecfg",
-      "prodstate",
-      "producers",
-      "snapconfig",
-      "snaprecords",
-      "snapvotes",
-      "t5state",
-      "blockinfo",
-      "limitauthchg",
-      "peerkeys",
-      "subjexempt",
-      "trxpglobal",
-      "trxpriority"
-    ],
-    tableBooleans: {
-      epochlog: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { batch_settled: { kind: SysioBooleanDescriptorKind.boolean } }
-      },
-      prodstate: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          rescore_pending: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      },
-      producers: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          is_active: { kind: SysioBooleanDescriptorKind.boolean },
-          is_demoted: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      }
-    }
-  },
-  [SysioContractName.token]: {
-    name: SysioContractName.token,
-    account: "sysio.token",
-    actions: ["close", "create", "issue", "retire", "transfer"],
-    tables: ["accounts", "stat"],
-    tableBooleans: {}
-  },
-  [SysioContractName.tokens]: {
-    name: SysioContractName.tokens,
-    account: "sysio.tokens",
-    actions: ["activctok", "activtoken", "regctok", "regtoken"],
-    tables: ["chaintokens", "tokens"],
-    tableBooleans: {
-      chaintokens: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: {
-          is_native: { kind: SysioBooleanDescriptorKind.boolean },
-          active: { kind: SysioBooleanDescriptorKind.boolean }
-        }
-      },
-      tokens: {
-        kind: SysioBooleanDescriptorKind.struct,
-        fields: { active: { kind: SysioBooleanDescriptorKind.boolean } }
-      }
-    }
-  },
-  [SysioContractName.wrap]: {
-    name: SysioContractName.wrap,
-    account: "sysio.wrap",
-    actions: ["exec"],
-    tables: [],
-    tableBooleans: {}
-  }
+  [SysioContractName.andon]: { name: SysioContractName.andon, account: "sysio.andon", actions: ["clear", "pull", "pullcustody"], tables: ["cord"], tableBooleans: { cord: { kind: SysioBooleanDescriptorKind.struct, fields: { pulled: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.authex]: { name: SysioContractName.authex, account: "sysio.authex", actions: ["createlink", "recordlink"], tables: ["links"], tableBooleans: {} },
+  [SysioContractName.bios]: { name: SysioContractName.bios, account: "sysio", actions: ["activate", "deleteauth", "linkauth", "newaccount", "reqactivated", "reqauth", "setabi", "setalimits", "setcode", "setfinalizer", "setparams", "setpriv", "setprodkeys", "setprods", "unlinkauth", "updateauth"], tables: ["abihash", "codehash"], tableBooleans: {} },
+  [SysioContractName.bond]: { name: SysioContractName.bond, account: "sysio.bond", actions: ["accept", "ack", "addbounty", "approve", "claim", "claimwire", "hold", "prune", "request", "requestkeep", "rslvinvalid", "rslvvalid", "setconfig", "sweepyield", "withdraw"], tables: ["bondconfig", "bondcounters", "bonds", "escrows", "requests", "wireclaims", "yieldpool"], tableBooleans: { bonds: { kind: SysioBooleanDescriptorKind.struct, fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } } }, escrows: { kind: SysioBooleanDescriptorKind.struct, fields: { paid: { kind: SysioBooleanDescriptorKind.boolean } } }, requests: { kind: SysioBooleanDescriptorKind.struct, fields: { outcome_acknowledged: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.chains]: { name: SysioContractName.chains, account: "sysio.chains", actions: ["activchain", "regchain", "setoutpost"], tables: ["chains"], tableBooleans: { chains: { kind: SysioBooleanDescriptorKind.struct, fields: { is_depot: { kind: SysioBooleanDescriptorKind.boolean }, active: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.chalg]: { name: SysioContractName.chalg, account: "sysio.chalg", actions: ["addcands", "chkdispute", "opendispute", "slashop", "votedispute"], tables: ["disputes", "disputevote"], tableBooleans: {} },
+  [SysioContractName.councl]: { name: SysioContractName.councl, account: "sysio.councl", actions: ["addcandidate", "finalizeinit", "loadtier", "purge", "repcandidate", "reset", "rmcandidate", "settle", "startinit", "stir", "syncnodes", "vote"], tables: ["ballots", "candidates", "config", "council", "flights", "roster", "state", "tier2", "tier3"], tableBooleans: { ballots: { kind: SysioBooleanDescriptorKind.struct, fields: { votes: { kind: SysioBooleanDescriptorKind.array, items: { kind: SysioBooleanDescriptorKind.struct, fields: { v1: { kind: SysioBooleanDescriptorKind.boolean }, v2: { kind: SysioBooleanDescriptorKind.boolean }, v3: { kind: SysioBooleanDescriptorKind.boolean } } } } } }, candidates: { kind: SysioBooleanDescriptorKind.struct, fields: { elected: { kind: SysioBooleanDescriptorKind.boolean } } }, config: { kind: SysioBooleanDescriptorKind.struct, fields: { t2_scan_complete: { kind: SysioBooleanDescriptorKind.boolean }, t3_scan_complete: { kind: SysioBooleanDescriptorKind.boolean } } }, flights: { kind: SysioBooleanDescriptorKind.struct, fields: { automatic: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.cust]: { name: SysioContractName.cust, account: "sysio.cust", actions: ["canceldesynd", "challenge", "claimforfeit", "clear", "clearchain", "confirmbond", "crank", "onevent", "prune", "quote", "recredit", "refund", "replay", "retsent", "setaudit", "setconfig", "sweep", "transfer", "withdraw"], tables: ["accounts", "buckets", "chainholds", "closures", "config", "deposits", "feepot", "forfeits", "inbox", "incidents", "parked", "refundwork", "replaydiag", "returns", "stat", "work", "workcursor"], tableBooleans: { deposits: { kind: SysioBooleanDescriptorKind.struct, fields: { requested: { kind: SysioBooleanDescriptorKind.boolean }, bond_settled: { kind: SysioBooleanDescriptorKind.boolean }, invalid_underwriting: { kind: SysioBooleanDescriptorKind.boolean } } }, incidents: { kind: SysioBooleanDescriptorKind.struct, fields: { requires_solvency_proof: { kind: SysioBooleanDescriptorKind.boolean }, outpost_clear_applied: { kind: SysioBooleanDescriptorKind.boolean }, causes: { kind: SysioBooleanDescriptorKind.array, items: { kind: SysioBooleanDescriptorKind.struct, fields: { vault_balance_observed: { kind: SysioBooleanDescriptorKind.boolean }, desyndication_known: { kind: SysioBooleanDescriptorKind.boolean } } } } } }, replaydiag: { kind: SysioBooleanDescriptorKind.struct, fields: { conflicting: { kind: SysioBooleanDescriptorKind.boolean } } }, returns: { kind: SysioBooleanDescriptorKind.struct, fields: { cancellation_requested: { kind: SysioBooleanDescriptorKind.boolean }, credit_pending: { kind: SysioBooleanDescriptorKind.boolean } } }, stat: { kind: SysioBooleanDescriptorKind.struct, fields: { vault_balance_observed: { kind: SysioBooleanDescriptorKind.boolean }, incident: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.dclaim]: { name: SysioContractName.dclaim, account: "sysio.dclaim", actions: ["claim", "importdone", "importseed", "linkswept", "setconfig"], tables: ["capcfg", "capcounters", "pclaims", "unmapped"], tableBooleans: { capcfg: { kind: SysioBooleanDescriptorKind.struct, fields: { imported_complete: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.epoch]: { name: SysioContractName.epoch, account: "sysio.epoch", actions: ["advance", "closebooks", "finishadv", "notetraffic", "pause", "resendroster", "schbatchgps", "setconfig", "seteconomy", "tickeconomy", "unpause"], tables: ["blocklog", "economycfg", "economystate", "epochcfg", "epochstate", "netgenesis", "rostersent"], tableBooleans: { economystate: { kind: SysioBooleanDescriptorKind.struct, fields: { caught_up: { kind: SysioBooleanDescriptorKind.boolean } } }, epochstate: { kind: SysioBooleanDescriptorKind.struct, fields: { is_paused: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.kicker]: { name: SysioContractName.kicker, account: "sysio.kicker", actions: ["addpool", "kick", "rmpool", "setconfig", "setpool"], tables: ["kickcfg", "kickpools"], tableBooleans: { kickpools: { kind: SysioBooleanDescriptorKind.struct, fields: { gift_overflow: { kind: SysioBooleanDescriptorKind.boolean }, spot_deviation: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.liq]: { name: SysioContractName.liq, account: "sysio.liq", actions: ["addyield", "burn", "claim", "close", "create", "creditowed", "mint", "mintyield", "queueyield", "recredit", "regliqpool", "settle", "transfer"], tables: ["accounts", "liqpending", "stat", "yieldidx"], tableBooleans: {} },
+  [SysioContractName.msgch]: { name: SysioContractName.msgch, account: "sysio.msgch", actions: ["bootchain", "bootstrap", "buildenv", "chkcons", "deliver", "evalcons", "queueout", "reportqueue", "resolvedisp"], tables: ["attestations", "attseq", "envelopes", "envlog", "messages", "outenvelopes", "outpcons", "outqueue", "qreports"], tableBooleans: { outpcons: { kind: SysioBooleanDescriptorKind.struct, fields: { consensus_reached: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.msig]: { name: SysioContractName.msig, account: "sysio.msig", actions: ["approve", "cancel", "exec", "getproposal", "invalidate", "propose", "unapprove"], tables: ["approvals", "approvals2", "invals", "propchunks", "proposal"], tableBooleans: {} },
+  [SysioContractName.opreg]: { name: SysioContractName.opreg, account: "sysio.opreg", actions: ["available", "cancelwtdw", "claimremit", "claimyield", "deposit", "flushwtdw", "joinchain", "leavechain", "processbatch", "processprod", "processuw", "prune", "recorddel", "regoperator", "setconfig", "slash", "sweepyield", "termcheck", "terminate", "withdraw"], tables: ["dellog", "opconfig", "opcounters", "operators", "remitclaims", "servchains", "wtdwqueue", "yielddebts", "yieldpool"], tableBooleans: { dellog: { kind: SysioBooleanDescriptorKind.struct, fields: { delivered: { kind: SysioBooleanDescriptorKind.boolean } } }, operators: { kind: SysioBooleanDescriptorKind.struct, fields: { is_bootstrapped: { kind: SysioBooleanDescriptorKind.boolean }, recent_actions: { kind: SysioBooleanDescriptorKind.array, items: { kind: SysioBooleanDescriptorKind.struct, fields: { success: { kind: SysioBooleanDescriptorKind.boolean } } } } } } } },
+  [SysioContractName.roa]: { name: SysioContractName.roa, account: "sysio.roa", actions: ["activateroa", "addpolicy", "expandpolicy", "extendpolicy", "forcereg", "giftram", "newnameduser", "newuser", "nodeownfin", "nodeownreg", "raiseacctlim", "reducepolicy", "setacctlim", "setbyteprice", "setsysabi", "setsyscode"], tables: ["acctlimcfg", "nodeownerreg", "nodeowners", "policies", "roastate", "sponsorcount", "sponsors"], tableBooleans: { roastate: { kind: SysioBooleanDescriptorKind.struct, fields: { is_active: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.swap]: { name: SysioContractName.swap, account: "sysio.swap", actions: ["accrueyield", "addliquidity", "cancelyield", "changefee", "close", "closeext", "exchange", "fundyield", "inittoken", "remliquidity", "setconfig", "setyield", "sync", "tickyield", "transfer", "withdraw"], tables: ["accounts", "evodexacnts", "evoindex", "priceaccum", "reservoirs", "stat", "swapconfig", "yieldfunds", "yieldpayouts"], tableBooleans: {} },
+  [SysioContractName.synd]: { name: SysioContractName.synd, account: "sysio.synd", actions: ["challenge", "closeenv", "crank", "desyndicate", "dropenv", "emitdesynd", "importdone", "importsynd", "linkswept", "logburn", "logintake", "logparked", "logrelease", "onsynd", "onyield", "pruneenv", "quotedesynd", "reconcile", "refundreturn", "retsent", "returnbounty", "setconfig", "sweep", "sweepyield", "sync", "syncenv"], tables: ["buckets", "envelopes", "feepot", "items", "ledger", "mismatch", "parked", "returns", "syndconfig", "syndcounters", "syndcursors", "syndstate", "yieldpool"], tableBooleans: { syndstate: { kind: SysioBooleanDescriptorKind.struct, fields: { import_complete: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.system]: { name: SysioContractName.system, account: "sysio", actions: ["accrueepoch", "actfinkey", "activate", "addnodeowner", "claimnodedis", "claimpay", "deleteauth", "delfinkey", "forfeitduty", "getsnaphash", "init", "initt5", "limitauthchg", "linkauth", "newaccount", "onblock", "payepoch", "rcrdduty", "regfinkey", "regproducer", "regproducer2", "retireacct", "rmvproducer", "setabi", "setacctcpu", "setacctnet", "setacctram", "setalimits", "setauthspon", "setcode", "setemitcfg", "setinittime", "setparams", "setpriv", "setprodkeys", "setprods", "setram", "setscorecfg", "setsnpcfg", "settleduty", "unlinkauth", "unregprod", "updateauth", "viewemitcfg", "viewepoch", "viewnodedist", "votesnaphash", "wasmcfg", "delpeerkey", "getpeerkeys", "regpeerkey", "addsubjex", "delsubjex", "addtrxp", "deltrxp"], tables: ["abihash", "authsponcfg", "authspons", "authsponst", "batchduty", "codehash", "dutystate", "emissionmngr", "emitcfg", "epochlog", "finalizers", "finkeyidgen", "finkeys", "global", "lastpropfins", "nodecount", "nodedist", "payclaims", "payclaimtot", "prodsched", "prodscorecfg", "prodstate", "producers", "snapconfig", "snaprecords", "snapvotes", "t5state", "blockinfo", "limitauthchg", "peerkeys", "subjexempt", "trxpglobal", "trxpriority"], tableBooleans: { epochlog: { kind: SysioBooleanDescriptorKind.struct, fields: { batch_settled: { kind: SysioBooleanDescriptorKind.boolean } } }, prodstate: { kind: SysioBooleanDescriptorKind.struct, fields: { rescore_pending: { kind: SysioBooleanDescriptorKind.boolean } } }, producers: { kind: SysioBooleanDescriptorKind.struct, fields: { is_active: { kind: SysioBooleanDescriptorKind.boolean }, is_demoted: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.token]: { name: SysioContractName.token, account: "sysio.token", actions: ["close", "create", "issue", "retire", "transfer"], tables: ["accounts", "stat"], tableBooleans: {} },
+  [SysioContractName.tokens]: { name: SysioContractName.tokens, account: "sysio.tokens", actions: ["activctok", "activtoken", "regctok", "regtoken"], tables: ["chaintokens", "tokens"], tableBooleans: { chaintokens: { kind: SysioBooleanDescriptorKind.struct, fields: { is_native: { kind: SysioBooleanDescriptorKind.boolean }, active: { kind: SysioBooleanDescriptorKind.boolean } } }, tokens: { kind: SysioBooleanDescriptorKind.struct, fields: { active: { kind: SysioBooleanDescriptorKind.boolean } } } } },
+  [SysioContractName.wrap]: { name: SysioContractName.wrap, account: "sysio.wrap", actions: ["exec"], tables: [], tableBooleans: {} },
 }
