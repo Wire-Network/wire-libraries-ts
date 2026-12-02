@@ -3442,11 +3442,35 @@ export interface SysioSystemAddnodeownerAction {
   tier: number
 }
 
+/** sysio.system::auth_sponsor_config (type) */
+export interface SysioSystemAuthSponsorConfigType {
+  max_permissions: number
+  max_links: number
+  max_total_bytes?: number | string | null
+}
+
+/** sysio.system::auth_sponsor_state (type) */
+export interface SysioSystemAuthSponsorStateType {
+  total_bytes: number | string
+}
+
+/** sysio.system::auth_sponsorship (type) */
+export interface SysioSystemAuthSponsorshipType {
+  account: string
+  permissions: SysioSystemSponsoredPermissionType[]
+  links: SysioSystemSponsoredLinkType[]
+}
+
 /** sysio.system::authority (type) */
 export interface SysioSystemAuthorityType {
   threshold: number
   keys: SysioSystemKeyWeightType[]
   accounts: SysioSystemPermissionLevelWeightType[]
+}
+
+/** sysio.system::authspons_key (type) */
+export interface SysioSystemAuthsponsKeyType {
+  account: number | string
 }
 
 /** sysio.system::batch_duty (type) */
@@ -3475,13 +3499,6 @@ export interface SysioSystemBlockHeaderType {
   new_producers?: SysioSystemProducerScheduleType | null
 }
 
-/** sysio.system::block_info_record (type) */
-export interface SysioSystemBlockInfoRecordType {
-  version: number
-  block_height: number
-  block_timestamp: string
-}
-
 /** sysio.system::block_signing_authority_v0 (type) */
 export interface SysioSystemBlockSigningAuthorityV0Type {
   threshold: number
@@ -3508,11 +3525,6 @@ export interface SysioSystemBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
-}
-
-/** sysio.system::blockinfo_key (type) */
-export interface SysioSystemBlockinfoKeyType {
-  block_height: number | string
 }
 
 /** sysio.system::claimnodedis (action) */
@@ -3933,6 +3945,13 @@ export interface SysioSystemSetalimitsAction {
   cpu_weight: number | string
 }
 
+/** sysio.system::setauthspon (action) */
+export interface SysioSystemSetauthsponAction {
+  max_permissions: number
+  max_links: number
+  max_total_bytes?: number | string | null
+}
+
 /** sysio.system::setcode (action) */
 export interface SysioSystemSetcodeAction {
   account: string
@@ -4025,6 +4044,18 @@ export interface SysioSystemSnapVoteKeyTType {
   id: number | string
 }
 
+/** sysio.system::sponsored_link (type) */
+export interface SysioSystemSponsoredLinkType {
+  code: string
+  type: string
+}
+
+/** sysio.system::sponsored_permission (type) */
+export interface SysioSystemSponsoredPermissionType {
+  permission: string
+  bytes: number
+}
+
 /** sysio.system::sysio_global_state (type) */
 export interface SysioSystemSysioGlobalStateType {
   max_ram_size: number | string
@@ -4089,6 +4120,18 @@ export interface SysioSystemVotesnaphashAction {
 /** sysio.system::wasmcfg (action) */
 export interface SysioSystemWasmcfgAction {
   settings: string
+}
+
+/** sysio.system::block_info_record (type) */
+export interface SysioSystemBlockInfoRecordType {
+  version: number
+  block_height: number
+  block_timestamp: string
+}
+
+/** sysio.system::blockinfo_key (type) */
+export interface SysioSystemBlockinfoKeyType {
+  block_height: number | string
 }
 
 /** sysio.system::limit_auth_change (type) */
@@ -4222,6 +4265,7 @@ export interface SysioSystemContract {
     setacctnet: SysioSystemSetacctnetAction
     setacctram: SysioSystemSetacctramAction
     setalimits: SysioSystemSetalimitsAction
+    setauthspon: SysioSystemSetauthsponAction
     setcode: SysioSystemSetcodeAction
     setemitcfg: SysioSystemSetemitcfgAction
     setinittime: SysioSystemSetinittimeAction
@@ -4251,8 +4295,10 @@ export interface SysioSystemContract {
   }
   tables: {
     abihash: SysioSystemAbiHashType
+    authsponcfg: SysioSystemAuthSponsorConfigType
+    authspons: SysioSystemAuthSponsorshipType
+    authsponst: SysioSystemAuthSponsorStateType
     batchduty: SysioSystemBatchDutyType
-    blockinfo: SysioSystemBlockInfoRecordType
     codehash: SysioSystemCodeHashType
     dutystate: SysioSystemDutyStateType
     emissionmngr: SysioSystemEmissionStateType
@@ -4275,6 +4321,7 @@ export interface SysioSystemContract {
     snaprecords: SysioSystemSnapRecordType
     snapvotes: SysioSystemSnapVoteType
     t5state: SysioSystemT5StateType
+    blockinfo: SysioSystemBlockInfoRecordType
     limitauthchg: SysioSystemLimitAuthChangeType
     peerkeys: SysioSystemPeerKeyType
     subjexempt: SysioSystemSubjExemptType
@@ -5175,6 +5222,7 @@ export const SysioContractDefinitions: {
       "setacctnet",
       "setacctram",
       "setalimits",
+      "setauthspon",
       "setcode",
       "setemitcfg",
       "setinittime",
@@ -5204,8 +5252,10 @@ export const SysioContractDefinitions: {
     ],
     tables: [
       "abihash",
+      "authsponcfg",
+      "authspons",
+      "authsponst",
       "batchduty",
-      "blockinfo",
       "codehash",
       "dutystate",
       "emissionmngr",
@@ -5228,6 +5278,7 @@ export const SysioContractDefinitions: {
       "snaprecords",
       "snapvotes",
       "t5state",
+      "blockinfo",
       "limitauthchg",
       "peerkeys",
       "subjexempt",
