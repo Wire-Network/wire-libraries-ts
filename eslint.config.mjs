@@ -216,7 +216,6 @@ const InlineTypeLiteralDebtFiles = [
   "packages/sdk-core/src/types/SysioContractTypes.ts",
   "packages/sdk-core/tests/api/Provider.test.ts",
   "packages/sdk-core/tests/chain/Integer.test.ts",
-  "packages/sdk-core/tests/contracts/sysio/msig/Capabilities.test.ts",
   "packages/sdk-core/tests/crypto/crypto.test.ts",
   "packages/shared/src/guards/class.ts",
   "packages/shared/src/guards/guard-tools.ts",

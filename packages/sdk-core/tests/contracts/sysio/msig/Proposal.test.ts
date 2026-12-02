@@ -42,7 +42,7 @@ function chunkedCapabilities() {
             { name: "proposer", type: "name" },
             { name: "proposal_name", type: "name" },
             { name: "level", type: "permission_level" },
-            { name: "proposal_hash", type: "checksum256$" }
+            { name: "proposal_hash", type: "checksum256" }
           ]
         }
       ]

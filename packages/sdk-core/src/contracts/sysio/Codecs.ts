@@ -1,7 +1,12 @@
+import type { ABIDef } from "../../chain/Abi.js"
 import type { SysioContractMapping } from "../../types/SysioContractTypes.js"
 import { SysioContractName } from "../../types/SysioContractTypes.js"
 
 import { AuthexCreateLink } from "./authex/Structs.js"
+import {
+  assertApproveAbiProposalHash,
+  assertApproveProposalHash
+} from "./msig/Hash.js"
 import {
   MsigApprove,
   MsigCancel,
@@ -20,6 +25,16 @@ type ActionName<Name extends SysioContractName> = Extract<
 
 /** Optional synchronous serializer for generated action data. */
 export interface SysioActionCodec<Data> {
+  /**
+   * Refuses data the action must never carry. It runs before `serialize`, and
+   * its error propagates: refused data never falls back to ABI encoding.
+   */
+  assertData?(data: Data): void
+  /**
+   * Refuses a caller-supplied ABI that cannot encode the action's data in
+   * full. It runs before encoding, and its error propagates like `assertData`'s.
+   */
+  assertAbi?(abi: ABIDef): void
   /** Converts generated JSON data to an ABI-serializable runtime value. */
   serialize(data: Data): unknown
 }
@@ -41,7 +56,11 @@ const ActionCodecs: SysioActionCodecMapping = {
     createlink: { serialize: data => AuthexCreateLink.from(data) }
   },
   [SysioContractName.msig]: {
-    approve: { serialize: data => MsigApprove.from(data) },
+    approve: {
+      assertAbi: assertApproveAbiProposalHash,
+      assertData: assertApproveProposalHash,
+      serialize: data => MsigApprove.from(data)
+    },
     cancel: { serialize: data => MsigCancel.from(data) },
     exec: { serialize: data => MsigExec.from(data) },
     getproposal: { serialize: data => MsigGetProposal.from(data) },

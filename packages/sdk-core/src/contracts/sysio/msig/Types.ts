@@ -82,8 +82,12 @@ export interface BuildApproveActionOptions {
   proposalName: NameType
   /** Approving permission level. */
   level: MsigPermissionLevel
-  /** Optional proposal hash required by chunked-v2 contracts. */
-  proposalHash?: Checksum256Type | Checksum256 | null
+  /**
+   * sha256 of the proposed transaction (its transaction ID); `approve` refuses
+   * an approval without it. Derive it from the proposal the approver reviewed
+   * with `assertProposalHash`.
+   */
+  proposalHash: Checksum256Type
   /** Multisig contract account. Defaults to `sysio.msig`. */
   contract?: NameType
 }
@@ -255,7 +259,7 @@ export interface MsigCapabilities {
   }
   /** Approve action field availability flags. */
   approveFields: {
-    /** Whether `approve` supports the proposal hash extension. */
+    /** Whether the deployed `approve` declares the `proposal_hash` field. */
     proposal_hash: boolean
   }
   /** Aggregated feature support flags. */
@@ -272,7 +276,7 @@ export interface MsigCapabilities {
     chunkedProposals: boolean
     /** Whether proposal rows expose a transaction hash. */
     proposalHash: boolean
-    /** Whether approvals may include the proposal hash extension. */
+    /** Whether `approve` takes the proposal hash, which the contract checks against the proposal. */
     approveProposalHash: boolean
     /** Whether modern approvals are available. */
     approvals2: boolean
@@ -335,7 +339,7 @@ export interface ProposalDetailFeatures {
   chunkedProposals: boolean
   /** Whether proposal hash metadata is available. */
   proposalHash: boolean
-  /** Whether approval actions accept proposal hashes. */
+  /** Whether `approve` takes the proposal hash, which the contract checks against the proposal. */
   approveProposalHash: boolean
 }
 

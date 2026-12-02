@@ -6,15 +6,23 @@ const { capabilitiesFromAbi, detectMsigCapabilities } = contracts.sysio.msig
 const baseActions = ["propose", "approve", "unapprove", "cancel", "exec", "invalidate"],
   baseTables = ["proposal", "approvals2", "approvals", "invals"]
 
-function action(name: string, type = name): { name: string; type: string } {
+/** A named, typed ABI entry: an action, a table or a struct field. */
+interface AbiEntry {
+  /** The entry's name. */
+  name: string
+  /** The entry's type. */
+  type: string
+}
+
+function action(name: string, type = name): AbiEntry {
   return { name, type }
 }
 
-function table(name: string): { name: string; type: string } {
+function table(name: string): AbiEntry {
   return { name, type: name }
 }
 
-function field(name: string, type = "name"): { name: string; type: string } {
+function field(name: string, type = "name"): AbiEntry {
   return { name, type }
 }
 
@@ -67,7 +75,7 @@ function chunkedAbi(): any {
           field("proposer"),
           field("proposal_name"),
           field("level", "permission_level"),
-          field("proposal_hash", "checksum256$")
+          field("proposal_hash", "checksum256")
         ]
       },
       {

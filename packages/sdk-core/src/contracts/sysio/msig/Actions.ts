@@ -1,3 +1,5 @@
+import { asOption } from "@3fv/prelude-ts"
+
 import type { Action } from "../../../chain/Action.js"
 import { Checksum256 } from "../../../chain/Checksum.js"
 import { SYSIO_PAYER_NAME } from "../../../chain/constants.js"
@@ -61,7 +63,14 @@ export function buildProposeAction(options: BuildProposeActionOptions): Action {
   )
 }
 
-/** Builds an unsigned `sysio.msig::approve` action. */
+/**
+ * Builds an unsigned `sysio.msig::approve` action. It always carries
+ * `proposal_hash`, the hash of the proposed transaction the approver reviewed
+ * (see `assertProposalHash`); the contract records the approval only while the
+ * proposal holds those contents.
+ *
+ * @throws Error when `options.proposalHash` is missing (`assertApproveProposalHash`).
+ */
 export function buildApproveAction(options: BuildApproveActionOptions): Action {
   const level = permissionLevel(options.level),
     data: SysioContracts.SysioMsigApproveAction = {
@@ -71,9 +80,9 @@ export function buildApproveAction(options: BuildApproveActionOptions): Action {
         actor: level.actor.toString(),
         permission: level.permission.toString()
       },
-      proposal_hash: options.proposalHash
-        ? Checksum256.from(options.proposalHash).toString()
-        : null
+      proposal_hash: asOption(options.proposalHash)
+        .map(hash => Checksum256.from(hash).toString())
+        .getOrUndefined()
     }
 
   return assertEncodedAction(

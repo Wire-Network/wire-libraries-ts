@@ -241,7 +241,11 @@ function normalizeAuthorization(
   return authorization.map(value => PermissionLevel.from(value))
 }
 
-/** Prefers an encoded Action and deliberately retains the raw payload on encoding failure. */
+/**
+ * Prefers an encoded Action and deliberately retains the raw payload on
+ * encoding failure. Data or a supplied ABI the action's codec refuses
+ * (`assertData`, `assertAbi`) throws.
+ */
 function prepareAction<
   Name extends SysioContractName,
   ActionName extends SysioActionName<Name>
@@ -249,11 +253,17 @@ function prepareAction<
   payload: SysioActionPayload<Name, ActionName>,
   abi?: ABIDef
 ): SysioPreparedAction<Name, ActionName> {
+  const codec = getSysioActionCodec(payload.contract, payload.name) as
+    | SysioActionCodec<SysioActionData<Name, ActionName>>
+    | undefined
+
+  codec?.assertData?.(payload.data)
+  if (abi) {
+    codec?.assertAbi?.(abi)
+  }
+
   try {
-    const codec = getSysioActionCodec(payload.contract, payload.name) as
-        | SysioActionCodec<SysioActionData<Name, ActionName>>
-        | undefined,
-      data = codec?.serialize ? codec.serialize(payload.data) : payload.data
+    const data = codec?.serialize ? codec.serialize(payload.data) : payload.data
 
     return Action.from({ ...payload, data }, abi)
   } catch {
