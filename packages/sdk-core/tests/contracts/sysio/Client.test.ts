@@ -3,6 +3,7 @@ import { computeAddress } from "@ethersproject/transactions"
 import lodash from "lodash"
 
 import {
+  ABI,
   Action,
   API,
   APIClient,
@@ -203,6 +204,98 @@ describe("system contract proxy", () => {
           )
         ).rejects.toThrow(refusal)
         expect(api.pushTransaction).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  describe("encodes an approval through a supplied ABI only when it carries the hash", () => {
+    const proposalHash = Checksum256.hash(new Uint8Array([1, 2, 3])),
+      approval: SysioContracts.SysioMsigApproveAction = {
+        proposer: "alice",
+        proposal_name: "upgrade1",
+        level: { actor: "bob", permission: "active" },
+        proposal_hash: proposalHash.toString()
+      },
+      approveFields = [
+        { name: "proposer", type: "name" },
+        { name: "proposal_name", type: "name" },
+        { name: "level", type: "permission_level" }
+      ]
+
+    /** A `sysio.msig` ABI whose `approve` carries `extraFields` after the level. */
+    function approveAbi(extraFields: ABI.Field[]): ABI.Def {
+      return {
+        version: "sysio::abi/1.2",
+        types: [],
+        structs: [
+          {
+            name: "permission_level",
+            base: "",
+            fields: [
+              { name: "actor", type: "name" },
+              { name: "permission", type: "name" }
+            ]
+          },
+          {
+            name: "approve",
+            base: "",
+            fields: [...approveFields, ...extraFields]
+          }
+        ],
+        actions: [{ name: "approve", type: "approve", ricardian_contract: "" }],
+        tables: [],
+        ricardian_clauses: [],
+        variants: [],
+        action_results: [],
+        enums: []
+      }
+    }
+
+    const legacyAbi = approveAbi([]),
+      refusal =
+        "sysio.msig::approve requires proposal_hash, which the supplied ABI cannot encode: approve type approve"
+
+    test("prepare throws on an ABI whose approve has no proposal_hash", () => {
+      const msig = contracts.sysio.getSysioContract(SysioContractName.msig)
+
+      expect(() =>
+        msig.actions.approve.prepare(approval, {
+          abi: legacyAbi,
+          authorization: ["bob@active"]
+        })
+      ).toThrow(refusal)
+    })
+
+    test("invoke rejects that ABI before pushing a transaction", async () => {
+      const api = createMockApi(),
+        msig = contracts.sysio.getSysioContract(SysioContractName.msig, {
+          client: api
+        })
+
+      await expect(
+        msig.actions.approve.invoke(approval, {
+          abi: legacyAbi,
+          authorization: ["bob@active"]
+        })
+      ).rejects.toThrow(refusal)
+      expect(api.pushTransaction).not.toHaveBeenCalled()
+    })
+
+    test.each(["checksum256", "checksum256$"])(
+      "encodes the hash through an ABI typing it %s",
+      type => {
+        const msig = contracts.sysio.getSysioContract(SysioContractName.msig),
+          prepared = msig.actions.approve.prepare(approval, {
+            abi: approveAbi([{ name: "proposal_hash", type }]),
+            authorization: ["bob@active"]
+          })
+
+        expect(prepared).toBeInstanceOf(Action)
+        const data = (prepared as Action).data.array
+        expect(data.length).toBe(64)
+        expect(Checksum256.from(data.slice(-32)).equals(proposalHash)).toBe(
+          true
+        )
       }
     )
   })

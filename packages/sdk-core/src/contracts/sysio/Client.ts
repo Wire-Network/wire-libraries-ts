@@ -243,7 +243,8 @@ function normalizeAuthorization(
 
 /**
  * Prefers an encoded Action and deliberately retains the raw payload on
- * encoding failure. Data the action's codec refuses (`assertData`) throws.
+ * encoding failure. Data or a supplied ABI the action's codec refuses
+ * (`assertData`, `assertAbi`) throws.
  */
 function prepareAction<
   Name extends SysioContractName,
@@ -257,6 +258,9 @@ function prepareAction<
     | undefined
 
   codec?.assertData?.(payload.data)
+  if (abi) {
+    codec?.assertAbi?.(abi)
+  }
 
   try {
     const data = codec?.serialize ? codec.serialize(payload.data) : payload.data

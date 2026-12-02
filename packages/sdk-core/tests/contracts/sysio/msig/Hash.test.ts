@@ -1,9 +1,11 @@
+import { ABI } from "@wireio/sdk-core/chain/Abi"
 import { Checksum256 } from "@wireio/sdk-core/chain/Checksum"
 import { Transaction } from "@wireio/sdk-core/chain/Transaction"
 import { Serializer } from "@wireio/sdk-core/serializer"
 import { contracts } from "@wireio/sdk-core"
 
 const {
+  assertApproveAbiProposalHash,
   assertApproveProposalHash,
   assertProposalHash,
   buildApproveAction,
@@ -120,5 +122,75 @@ describe("assertApproveProposalHash", () => {
     ).toThrow(
       "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction: alice/upgrade1"
     )
+  })
+})
+
+describe("assertApproveAbiProposalHash", () => {
+  const approveFields = [
+    { name: "proposer", type: "name" },
+    { name: "proposal_name", type: "name" },
+    { name: "level", type: "permission_level" }
+  ]
+
+  /** A partial `sysio.msig` ABI: `approve` of struct `approve`, plus `structs`. */
+  function abiWith(structs: ABI.Struct[]): Partial<ABI.Def> {
+    return {
+      structs,
+      actions: [{ name: "approve", type: "approve", ricardian_contract: "" }]
+    }
+  }
+
+  test.each(["checksum256", "checksum256$"])(
+    "accepts an approve carrying proposal_hash as %s",
+    type => {
+      expect(() =>
+        assertApproveAbiProposalHash(
+          abiWith([
+            {
+              name: "approve",
+              base: "",
+              fields: [...approveFields, { name: "proposal_hash", type }]
+            }
+          ])
+        )
+      ).not.toThrow()
+    }
+  )
+
+  test("accepts proposal_hash inherited from a base struct", () => {
+    expect(() =>
+      assertApproveAbiProposalHash(
+        abiWith([
+          {
+            name: "approve_base",
+            base: "",
+            fields: [{ name: "proposal_hash", type: "checksum256" }]
+          },
+          { name: "approve", base: "approve_base", fields: approveFields }
+        ])
+      )
+    ).not.toThrow()
+  })
+
+  test.each([
+    ["has no proposal_hash", approveFields],
+    [
+      "types proposal_hash as an optional",
+      [...approveFields, { name: "proposal_hash", type: "checksum256?" }]
+    ]
+  ])("refuses an approve that %s", (_, fields) => {
+    expect(() =>
+      assertApproveAbiProposalHash(
+        abiWith([{ name: "approve", base: "", fields }])
+      )
+    ).toThrow(
+      "sysio.msig::approve requires proposal_hash, which the supplied ABI cannot encode: approve type approve"
+    )
+  })
+
+  test("refuses an ABI that declares no approve action", () => {
+    expect(() =>
+      assertApproveAbiProposalHash({ structs: [], actions: [] })
+    ).toThrow(/which the supplied ABI cannot encode: approve type undefined/)
   })
 })

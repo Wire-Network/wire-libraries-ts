@@ -1,10 +1,15 @@
 import { match } from "ts-pattern"
 
+import { ABI, type ABIDef } from "../../../chain/Abi.js"
 import { Checksum256 } from "../../../chain/Checksum.js"
 import type * as SysioContracts from "../../../types/SysioContractTypes.js"
 
 import type { MsigProposal } from "./Structs.js"
-import type { MsigCapabilities, ProposalHashVerification } from "./Types.js"
+import type {
+  MsigActionName,
+  MsigCapabilities,
+  ProposalHashVerification
+} from "./Types.js"
 
 /** Refusal of a proposal whose contents cannot be named; followed by the proposal and why. */
 const UNAPPROVABLE_PROPOSAL_ERROR =
@@ -13,6 +18,22 @@ const UNAPPROVABLE_PROPOSAL_ERROR =
 /** Refusal of an approval that names no proposal contents; followed by the proposal. */
 const MISSING_PROPOSAL_HASH_ERROR =
   "sysio.msig::approve requires proposal_hash, the sha256 of the proposed transaction"
+
+/** The action whose data names the approved proposal contents. */
+const APPROVE_ACTION: MsigActionName = "approve"
+
+/** The `approve` field naming the approved proposal contents. */
+const PROPOSAL_HASH_FIELD = "proposal_hash"
+
+/** ABI field types that encode a present proposal hash: required, or a binary extension. */
+const PROPOSAL_HASH_FIELD_TYPES = [
+  Checksum256.abiName,
+  `${Checksum256.abiName}$`
+]
+
+/** Refusal of an ABI whose `approve` cannot encode `proposal_hash`; followed by the action's type. */
+const APPROVE_ABI_WITHOUT_PROPOSAL_HASH_ERROR =
+  "sysio.msig::approve requires proposal_hash, which the supplied ABI cannot encode"
 
 function checksumOrNull(value: Checksum256 | null): Checksum256 | null {
   return value ? Checksum256.from(value) : null
@@ -149,6 +170,33 @@ export function assertApproveProposalHash(
   if (data.proposal_hash == null) {
     throw new Error(
       `${MISSING_PROPOSAL_HASH_ERROR}: ${data.proposer}/${data.proposal_name}`
+    )
+  }
+}
+
+/**
+ * Refuses a supplied ABI whose `approve` type, with its base structs, has no
+ * `proposal_hash` field of type `checksum256` or `checksum256$`. The approve
+ * codec runs it before encoding through that ABI, which would otherwise drop
+ * the hash.
+ *
+ * @param abi - The ABI the approval would be encoded with.
+ * @throws Error when the ABI cannot encode `proposal_hash`.
+ */
+export function assertApproveAbiProposalHash(abi: ABIDef): void {
+  const definition = ABI.from(abi),
+    type = definition.getActionType(APPROVE_ACTION),
+    fields = type ? definition.resolveType(type).allFields : undefined
+
+  if (
+    !fields?.some(
+      field =>
+        field.name === PROPOSAL_HASH_FIELD &&
+        PROPOSAL_HASH_FIELD_TYPES.includes(field.type.typeName)
+    )
+  ) {
+    throw new Error(
+      `${APPROVE_ABI_WITHOUT_PROPOSAL_HASH_ERROR}: approve type ${type}`
     )
   }
 }
