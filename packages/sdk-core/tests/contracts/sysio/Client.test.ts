@@ -7,6 +7,7 @@ import {
   API,
   APIClient,
   Bytes,
+  Checksum256,
   contracts,
   KeyType,
   Name,
@@ -141,12 +142,13 @@ describe("system contract proxy", () => {
 
   test("prepares ABI-encoded actions when a runtime codec is available", () => {
     const msig = contracts.sysio.getSysioContract(SysioContractName.msig),
+      proposalHash = Checksum256.hash(new Uint8Array([1, 2, 3])),
       prepared = msig.actions.approve.prepare(
         {
           proposer: "alice",
           proposal_name: "upgrade1",
           level: { actor: "bob", permission: "active" },
-          proposal_hash: null
+          proposal_hash: proposalHash.toString()
         },
         { authorization: ["bob@active"] }
       )
@@ -155,6 +157,27 @@ describe("system contract proxy", () => {
     expect((prepared as Action).authorization.map(String)).toEqual([
       "bob@active"
     ])
+    expect(
+      (prepared as Action)
+        .decodeData(contracts.sysio.msig.MsigApprove)
+        .proposal_hash.equals(proposalHash)
+    ).toBe(true)
+  })
+
+  test("encodes no approval that omits its proposal hash synchronously", () => {
+    const msig = contracts.sysio.getSysioContract(SysioContractName.msig),
+      data = {
+        proposer: "alice",
+        proposal_name: "upgrade1",
+        level: { actor: "bob", permission: "active" }
+      },
+      prepared = msig.actions.approve.prepare(
+        data as SysioContracts.SysioMsigApproveAction,
+        { authorization: ["bob@active"] }
+      )
+
+    expect(prepared).not.toBeInstanceOf(Action)
+    expect(prepared).toMatchObject({ name: "approve", data })
   })
 
   test("prepares complete msig transactions despite inherited ABI fields", () => {

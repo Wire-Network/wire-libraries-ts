@@ -71,7 +71,10 @@ export class MsigProposal extends Struct {
   @Struct.field("uint32", { extension: true })
   declare total_size: UInt32 | null
 
-  /** Expected SHA-256 hash of the packed transaction for chunked-v2 proposals. */
+  /**
+   * SHA-256 of the packed transaction, recorded at propose time for inline and
+   * chunked proposals alike; an approval's `proposal_hash` must equal it.
+   */
   @Struct.field("checksum256", { extension: true })
   declare trx_hash: Checksum256 | null
 }
@@ -128,9 +131,11 @@ export class MsigApprove extends Struct {
   /** Approving permission level. */
   @Struct.field(PermissionLevel) declare level: PermissionLevel
 
-  /** Optional proposal hash extension used by chunked-v2 contracts. */
-  @Struct.field("checksum256", { extension: true })
-  declare proposal_hash: Checksum256 | null
+  /**
+   * sha256 of the proposed transaction (its transaction ID); `approve` refuses
+   * an approval without it, so the approval names the contents it approves.
+   */
+  @Struct.field("checksum256") declare proposal_hash: Checksum256
 }
 
 /** Runtime serializer for `sysio.msig::unapprove`. */

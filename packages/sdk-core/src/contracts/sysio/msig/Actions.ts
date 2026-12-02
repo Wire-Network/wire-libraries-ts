@@ -24,6 +24,10 @@ import type {
   SysioMsigProposeActionData
 } from "./Types.js"
 
+/** Refusal of an approval that names no proposal contents; followed by the proposal. */
+const MISSING_PROPOSAL_HASH_ERROR =
+  "sysio.msig::approve requires proposalHash, the sha256 of the proposed transaction"
+
 function permissionLevel(value: MsigPermissionLevel): PermissionLevel {
   return PermissionLevel.from(value as PermissionLevelType | string)
 }
@@ -61,19 +65,33 @@ export function buildProposeAction(options: BuildProposeActionOptions): Action {
   )
 }
 
-/** Builds an unsigned `sysio.msig::approve` action. */
+/**
+ * Builds an unsigned `sysio.msig::approve` action. It always carries
+ * `proposal_hash`, the hash of the proposed transaction the approver reviewed
+ * (see `assertProposalHash`); the contract records the approval only while the
+ * proposal holds those contents.
+ *
+ * @throws Error when `options.proposalHash` is missing.
+ */
 export function buildApproveAction(options: BuildApproveActionOptions): Action {
+  const proposer = Name.from(options.proposer).toString(),
+    proposalName = Name.from(options.proposalName).toString()
+
+  if (options.proposalHash == null) {
+    throw new Error(
+      `${MISSING_PROPOSAL_HASH_ERROR}: ${proposer}/${proposalName}`
+    )
+  }
+
   const level = permissionLevel(options.level),
     data: SysioContracts.SysioMsigApproveAction = {
-      proposer: Name.from(options.proposer).toString(),
-      proposal_name: Name.from(options.proposalName).toString(),
+      proposer,
+      proposal_name: proposalName,
       level: {
         actor: level.actor.toString(),
         permission: level.permission.toString()
       },
-      proposal_hash: options.proposalHash
-        ? Checksum256.from(options.proposalHash).toString()
-        : null
+      proposal_hash: Checksum256.from(options.proposalHash).toString()
     }
 
   return assertEncodedAction(

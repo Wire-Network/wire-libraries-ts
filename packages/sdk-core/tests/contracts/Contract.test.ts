@@ -1,4 +1,10 @@
-import { API, contracts, Name, SysioContracts } from "@wireio/sdk-core"
+import {
+  API,
+  Checksum256,
+  contracts,
+  Name,
+  SysioContracts
+} from "@wireio/sdk-core"
 
 interface ProposalContractActions {
   approve: SysioContracts.SysioMsigApproveAction
@@ -57,12 +63,13 @@ describe("generic contract client", () => {
         client: mockApi(),
         descriptor: ProposalContractDescriptor
       }),
+      proposalHash = Checksum256.hash(new Uint8Array([1, 2, 3])),
       action = client.actions.approve(
         {
           proposer: "alice",
           proposal_name: "upgrade1",
           level: { actor: "bob", permission: "active" },
-          proposal_hash: null
+          proposal_hash: proposalHash.toString()
         },
         ["bob@active"]
       ),
@@ -73,6 +80,7 @@ describe("generic contract client", () => {
     expect(action.authorization.map(String)).toEqual(["bob@active"])
     expect(decoded.proposer.toString()).toBe("alice")
     expect(decoded.proposal_name.toString()).toBe("upgrade1")
+    expect(decoded.proposal_hash.equals(proposalHash)).toBe(true)
   })
 
   test("reads typed rows and the first matching row", async () => {

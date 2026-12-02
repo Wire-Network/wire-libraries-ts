@@ -1802,7 +1802,7 @@ export interface SysioMsigApproveAction {
   proposer: string
   proposal_name: string
   level: SysioMsigPermissionLevelType
-  proposal_hash?: string
+  proposal_hash: string
 }
 
 /** sysio.msig::cancel (action) */
