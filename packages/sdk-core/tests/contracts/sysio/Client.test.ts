@@ -667,7 +667,8 @@ function epochStateWireRow(currentEpochIndex: number, isPaused: unknown) {
     current_batch_op_group: 0,
     batch_op_groups: [["batchop.a"]],
     is_paused: isPaused,
-    previous_group: []
+    previous_group: [],
+    next_group: []
   }
 }
 
