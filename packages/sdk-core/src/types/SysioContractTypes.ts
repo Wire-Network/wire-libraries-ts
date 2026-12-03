@@ -1165,6 +1165,7 @@ export interface SysioEpochEpochStateType {
   batch_op_groups: string[][]
   is_paused: boolean
   previous_group: string[]
+  next_group: string[]
 }
 
 /** sysio.epoch::finishadv (action) */
