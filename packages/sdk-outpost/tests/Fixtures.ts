@@ -20,6 +20,7 @@ import {
   SolanaUpgradeableLoaderProgramId,
   parseOutpostDeploymentProfile
 } from "@wireio/sdk-outpost"
+import type { EthereumOutpostArtifactSuite } from "@wireio/sdk-outpost/artifacts/Registry"
 
 const TestHash = "a".repeat(64),
   TestWireChainId = "c".repeat(64),
@@ -55,7 +56,7 @@ function createEthereumAddress(index: number): string {
 /** Create deployment-substituted live code from one producer runtime template. */
 export function createEthereumImplementationCode(
   contractName: EthereumContractName,
-  artifacts = OutpostArtifactManifests.ethereum,
+  artifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   packageName = artifacts.package.name
 ): string {
   const artifact = artifacts.contracts[contractName],
@@ -103,7 +104,7 @@ export function createSolanaProgramDataAccountData(
 
 /** Create a valid profile aligned with the SDK's source-owned artifacts. */
 export function createOutpostDeploymentProfileFixture(
-  ethereumArtifacts = OutpostArtifactManifests.ethereum,
+  ethereumArtifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   ethereumArtifactPackage = ethereumArtifacts.package.name
 ): OutpostDeploymentProfile {
   const ethereumContracts = Object.fromEntries(
@@ -157,7 +158,7 @@ export function createOutpostDeploymentProfileFixture(
 /** Create an Ethereum provider aligned with one deployment profile. */
 export function createEthereumProviderFixture(
   profile: OutpostDeploymentProfile,
-  artifacts = OutpostArtifactManifests.ethereum,
+  artifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   packageName = artifacts.package.name
 ): JsonRpcProvider {
   const provider = new JsonRpcProvider()

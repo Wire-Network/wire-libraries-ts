@@ -52,7 +52,7 @@ export interface SolanaOutpostArtifactIdls {
 /** Ethereum producer bindings and manifest owned by one artifact release. */
 export interface EthereumOutpostArtifactSuite {
   /** Exact producer manifest used for compatibility verification. */
-  readonly manifest: typeof EthereumOutpostArtifactManifest
+  readonly manifest: EthereumProducerBindings["EthereumOutpostArtifactManifest"]
   /** Generated ethers v6 factories keyed by deployment identity. */
   readonly factories: EthereumOutpostArtifactFactories
 }
@@ -60,7 +60,10 @@ export interface EthereumOutpostArtifactSuite {
 /** Solana producer bindings and manifest owned by one artifact release. */
 export interface SolanaOutpostArtifactSuite {
   /** Exact producer manifest used for compatibility verification. */
-  readonly manifest: typeof SolanaOutpostArtifactManifest
+  readonly manifest:
+    | typeof SolanaOutpostArtifactManifest
+    | typeof SolanaV042ArtifactManifest
+    | typeof SolanaV047ArtifactManifest
   /** Generated Anchor IDLs keyed by deployment identity. */
   readonly idls: SolanaOutpostArtifactIdls
 }
@@ -84,7 +87,7 @@ export interface OutpostArtifactInterfaceMismatch {
 }
 
 /** Current producer package pair compiled into this SDK branch. */
-export const CurrentOutpostArtifactSuite: OutpostArtifactSuite = {
+export const CurrentOutpostArtifactSuite = {
   ethereum: {
     manifest: EthereumOutpostArtifactManifest,
     factories: {
@@ -103,10 +106,10 @@ export const CurrentOutpostArtifactSuite: OutpostArtifactSuite = {
       [SolanaProgramName.liqsolCore]: liqsolCoreIdl
     }
   }
-}
+} satisfies OutpostArtifactSuite
 
 /**
- * Temporary Testnet compatibility: remove the retained suite and package aliases
+ * Temporary deployment compatibility: remove retained suites and package aliases
  * as soon as all supported deployments converge on the approved RC artifacts.
  * Select by verified artifact identity, never by environment labels.
  */
