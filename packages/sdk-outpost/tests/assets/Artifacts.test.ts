@@ -57,9 +57,9 @@ describe("source-owned outpost artifacts", () => {
       "e43819194c02034c6f18a580adb87ac0666b883e"
     )
     Object.values(OutpostArtifactManifests).forEach(manifest => {
-      expect(manifest.source).toMatchObject({
-        handoffArchiveSha256: "0a8575cb963658b119ba0263f215dd305559b1ce08a4cf1c4e5e0af9d71cc6a3"
-      })
+      expect(manifest.source.handoffArchiveSha256).toBe(
+        "0a8575cb963658b119ba0263f215dd305559b1ce08a4cf1c4e5e0af9d71cc6a3"
+      )
     })
   })
 

@@ -171,8 +171,10 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-Devnet (`0.4.6 / 0.4.7`), Sandbox (`0.5.0-preview.1 / 0.5.0-preview.1`) and temporary Testnet
-(`0.4.3 / 0.4.2`) are selected by exact interface and live runtime verification.
+Sandbox (`0.5.0-preview.1 / 0.5.0-preview.1`) and the temporarily retained Devnet
+(`0.4.6 / 0.4.7`) and Testnet (`0.4.3 / 0.4.2`) suites are selected by exact
+interface and live runtime verification. Remove both retained suites after their
+approved RC migration, as described above.
 Requests use the verified producer IDL's withdrawal arguments.
 Earlier pairs are not retained;
 older deployments require their matching SDK release. Consumers must provide a

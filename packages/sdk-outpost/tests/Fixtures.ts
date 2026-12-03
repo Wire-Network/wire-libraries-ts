@@ -104,7 +104,7 @@ export function createSolanaProgramDataAccountData(
 
 /** Create a valid profile aligned with the SDK's source-owned artifacts. */
 export function createOutpostDeploymentProfileFixture(
-  ethereumArtifacts = OutpostArtifactManifests.ethereum,
+  ethereumArtifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   ethereumArtifactPackage = ethereumArtifacts.package.name
 ): OutpostDeploymentProfile {
   const ethereumContracts = Object.fromEntries(

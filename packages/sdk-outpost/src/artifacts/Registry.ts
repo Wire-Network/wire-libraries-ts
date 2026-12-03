@@ -87,7 +87,7 @@ export interface OutpostArtifactInterfaceMismatch {
 }
 
 /** Current producer package pair compiled into this SDK branch. */
-export const CurrentOutpostArtifactSuite: OutpostArtifactSuite = {
+export const CurrentOutpostArtifactSuite = {
   ethereum: {
     manifest: EthereumOutpostArtifactManifest,
     factories: {
@@ -106,7 +106,7 @@ export const CurrentOutpostArtifactSuite: OutpostArtifactSuite = {
       [SolanaProgramName.liqsolCore]: liqsolCoreIdl
     }
   }
-}
+} satisfies OutpostArtifactSuite
 
 /**
  * Temporary deployment compatibility: remove retained suites and package aliases
