@@ -6,6 +6,7 @@ import {
 import type * as SysioContracts from "../../../types/SysioContractTypes.js"
 import { getSysioContract, type SysioContractClient } from "../Client.js"
 import { SlugName, slugValue } from "../../../SlugName.js"
+import { sysioEnumValue } from "../EnumValue.js"
 
 import {
   DEFAULT_TOKENS_CONTRACT,
@@ -24,18 +25,6 @@ function bigintValue(value: number | string): bigint {
   return BigInt(value.toString())
 }
 
-function enumValue<T extends Record<string, string | number>>(
-  enumType: T,
-  value: number | keyof T
-): number {
-  if (typeof value === "number") return value
-  const mapped = enumType[value]
-  if (mapped == null) {
-    throw new Error(`Unknown token enum value: ${String(value)}`)
-  }
-  return Number(mapped)
-}
-
 /** Normalizes a generated `sysio.tokens::tokens` row. */
 export function normalizeTokenRow(
   row: SysioContracts.SysioTokensTokenRowType
@@ -45,13 +34,18 @@ export function normalizeTokenRow(
   return {
     code: SlugName.toString(codeValue),
     codeValue,
-    kind: enumValue(SysioTokensTokenkind, row.kind) as SysioTokensTokenkind,
+    kind: sysioEnumValue(
+      SysioTokensTokenkind,
+      row.kind,
+      "token"
+    ) as SysioTokensTokenkind,
     symbol: row.symbol_name,
     description: row.description,
     precision: row.precision,
-    addressKind: enumValue(
+    addressKind: sysioEnumValue(
       SysioTokensChainkind,
-      row.address.kind
+      row.address.kind,
+      "token"
     ) as SysioTokensChainkind,
     address: row.address.address,
     active: row.active,
