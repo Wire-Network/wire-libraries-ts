@@ -1,16 +1,17 @@
 import { PublicKey } from "@solana/web3.js"
 import { sha256 } from "ethers"
 import {
-  liqsolCoreIdl as devnetIdl,
+  liqsolCoreIdl as sandboxIdl,
   SolanaOutpostArtifactManifest
-} from "@wireio/outpost-solana-artifacts-v0-4-7"
-import { EthereumOutpostArtifactManifest } from "@wireio/outpost-ethereum-artifacts-v0-4-6"
+} from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
+import { EthereumOutpostArtifactManifest } from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
 import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import {
   OutpostChainFamily,
   OutpostClient,
+  OutpostDeploymentVerifier,
   SolanaProgramName,
   SolanaUpgradeableLoaderProgramId,
   type SolanaOutpostClient,
@@ -18,6 +19,7 @@ import {
 } from "@wireio/sdk-outpost"
 import {
   createOutpostDeploymentProfileFixture,
+  createEthereumProviderFixture,
   createSolanaProgramAccountData,
   createSolanaProgramDataAccountData,
   createSolanaProviderFixture
@@ -37,14 +39,14 @@ function createSolanaClient(
 }
 
 describe("SolanaOutpostClient", () => {
-  it("decodes the 200-epoch history of the verified Devnet program", async () => {
+  it("decodes the 200-epoch history of the verified Sandbox program", async () => {
     const profile = createOutpostDeploymentProfileFixture(
         EthereumOutpostArtifactManifest,
-        "@wireio/outpost-ethereum-artifacts-v0-4-6"
+        "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
       ),
       artifact = SolanaOutpostArtifactManifest.programs.liqsolCore,
       binaryPath = createRequire(__filename).resolve(
-        `@wireio/outpost-solana-artifacts-v0-4-7/${artifact.programBinaryPath}`
+        `@wireio/outpost-solana-artifacts-v0-5-0-preview-1/${artifact.programBinaryPath}`
       ),
       programData = createSolanaProgramDataAccountData(
         readFileSync(binaryPath)
@@ -52,12 +54,25 @@ describe("SolanaOutpostClient", () => {
       core = profile.solana.programs.liqsolCore
     core.idlSha256 = artifact.idlSha256
     core.programDataSha256 = sha256(programData).slice(2)
+    await expect(
+      OutpostDeploymentVerifier.verify({
+        family: OutpostChainFamily.ethereum,
+        profile,
+        provider: createEthereumProviderFixture(
+          profile,
+          EthereumOutpostArtifactManifest,
+          "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
+        )
+      })
+    ).resolves.toMatchObject({
+      ethereum: { manifest: EthereumOutpostArtifactManifest }
+    })
     const provider = createSolanaProviderFixture(profile, programData)
     const client = await createSolanaClient({ profile, provider }),
       program = client.program(SolanaProgramName.liqsolCore),
       data = Buffer.alloc(3232)
     Buffer.from(
-      devnetIdl.accounts.find(
+      sandboxIdl.accounts.find(
         account => account.name === "pretokenPurchaseHistory"
       )!.discriminator
     ).copy(data)

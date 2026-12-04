@@ -45,22 +45,27 @@ describe("source-owned outpost artifacts", () => {
     expect(OutpostArtifactManifests.solana.package.name).toBe(
       "@wireio/outpost-solana-artifacts"
     )
-    expect(OutpostArtifactManifests.ethereum.package.version).toBe("0.5.0-preview.1")
-    expect(OutpostArtifactManifests.solana.package.version).toBe("0.5.0-preview.1")
+    expect(OutpostArtifactManifests.ethereum.package.version).toBe(
+      "0.5.0-preview.2"
+    )
+    expect(OutpostArtifactManifests.solana.package.version).toBe(
+      "0.5.0-preview.2"
+    )
     expect(OutpostArtifactManifests.ethereum.source.revision).toBe(
-      "2182637f837525de35887e715a1b31400e54e249"
+      "86333eb55276d287c2d8dde46e50a2181b0ccbec"
     )
     expect(OutpostArtifactManifests.solana.source.revision).toBe(
-      "3464dfb202012d46d0197a66810f3cd0474a75e6"
+      "9f9bcdb11c84f8af44e7938b56dc180342c4b899"
     )
     expect(OutpostArtifactManifests.solana.source.wireSysioRevision).toBe(
-      "e43819194c02034c6f18a580adb87ac0666b883e"
+      "e8c1431359c33f1c63e085f38f39f903d531b077"
     )
-    Object.values(OutpostArtifactManifests).forEach(manifest => {
-      expect(manifest.source.handoffArchiveSha256).toBe(
-        "0a8575cb963658b119ba0263f215dd305559b1ce08a4cf1c4e5e0af9d71cc6a3"
-      )
-    })
+    expect(OutpostArtifactManifests.ethereum.source.clusterArchiveSha256).toBe(
+      "bdd0e62aea5da626ca3a75b13838fb60f21ee2dca358eccb9c24556fc2eba549"
+    )
+    expect(OutpostArtifactManifests.solana.source.handoffArchiveSha256).toBe(
+      "5ff1612c91234788150d4d1df19c42cee936614e640b0ec9280aa9b5aed58195"
+    )
   })
 
   it("ships checksum-valid Ethereum runtimes and Solana program inputs", () => {

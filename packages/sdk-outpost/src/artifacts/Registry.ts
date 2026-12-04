@@ -8,7 +8,7 @@ import {
   OPPInbound__factory,
   OPP__factory
 } from "@wireio/outpost-ethereum-artifacts"
-import * as EthereumV046 from "@wireio/outpost-ethereum-artifacts-v0-4-6"
+import * as EthereumV050Preview1 from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
 import * as EthereumV043 from "@wireio/outpost-ethereum-artifacts-v0-4-3"
 import {
   SolanaOutpostArtifactManifest,
@@ -19,9 +19,9 @@ import {
   liqsolCoreIdl as solanaV042LiqsolCoreIdl
 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import {
-  SolanaOutpostArtifactManifest as SolanaV047ArtifactManifest,
-  liqsolCoreIdl as solanaV047LiqsolCoreIdl
-} from "@wireio/outpost-solana-artifacts-v0-4-7"
+  SolanaOutpostArtifactManifest as SolanaV050Preview1ArtifactManifest,
+  liqsolCoreIdl as solanaV050Preview1LiqsolCoreIdl
+} from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
 import { match } from "ts-pattern"
 
 import {
@@ -34,7 +34,7 @@ import {
 type EthereumProducerBindings =
   | typeof import("@wireio/outpost-ethereum-artifacts")
   | typeof EthereumV043
-  | typeof EthereumV046
+  | typeof EthereumV050Preview1
 
 /** Generated ethers factories keyed by the contract name in a verified profile. */
 export type EthereumOutpostArtifactFactories = {
@@ -46,7 +46,7 @@ export interface SolanaOutpostArtifactIdls {
   readonly [SolanaProgramName.liqsolCore]:
     | typeof liqsolCoreIdl
     | typeof solanaV042LiqsolCoreIdl
-    | typeof solanaV047LiqsolCoreIdl
+    | typeof solanaV050Preview1LiqsolCoreIdl
 }
 
 /** Ethereum producer bindings and manifest owned by one artifact release. */
@@ -63,7 +63,7 @@ export interface SolanaOutpostArtifactSuite {
   readonly manifest:
     | typeof SolanaOutpostArtifactManifest
     | typeof SolanaV042ArtifactManifest
-    | typeof SolanaV047ArtifactManifest
+    | typeof SolanaV050Preview1ArtifactManifest
   /** Generated Anchor IDLs keyed by deployment identity. */
   readonly idls: SolanaOutpostArtifactIdls
 }
@@ -117,23 +117,25 @@ const RegisteredOutpostArtifactSuites: readonly OutpostArtifactSuite[] = [
   CurrentOutpostArtifactSuite,
   {
     ethereum: {
-      manifest: EthereumV046.EthereumOutpostArtifactManifest,
+      manifest: EthereumV050Preview1.EthereumOutpostArtifactManifest,
       factories: {
         [EthereumContractName.WithdrawalQueue]:
-          EthereumV046.WithdrawalQueue__factory,
-        [EthereumContractName.BAR]: EthereumV046.BAR__factory,
+          EthereumV050Preview1.WithdrawalQueue__factory,
+        [EthereumContractName.BAR]: EthereumV050Preview1.BAR__factory,
         [EthereumContractName.DepositManager]:
-          EthereumV046.DepositManager__factory,
-        [EthereumContractName.LiqEthToken]: EthereumV046.LiqEthToken__factory,
+          EthereumV050Preview1.DepositManager__factory,
+        [EthereumContractName.LiqEthToken]:
+          EthereumV050Preview1.LiqEthToken__factory,
         [EthereumContractName.SyndicationPool]:
-          EthereumV046.SyndicationPool__factory,
-        [EthereumContractName.OPP]: EthereumV046.OPP__factory,
-        [EthereumContractName.OPPInbound]: EthereumV046.OPPInbound__factory
+          EthereumV050Preview1.SyndicationPool__factory,
+        [EthereumContractName.OPP]: EthereumV050Preview1.OPP__factory,
+        [EthereumContractName.OPPInbound]:
+          EthereumV050Preview1.OPPInbound__factory
       }
     },
     solana: {
-      manifest: SolanaV047ArtifactManifest,
-      idls: { [SolanaProgramName.liqsolCore]: solanaV047LiqsolCoreIdl }
+      manifest: SolanaV050Preview1ArtifactManifest,
+      idls: { [SolanaProgramName.liqsolCore]: solanaV050Preview1LiqsolCoreIdl }
     }
   },
   {

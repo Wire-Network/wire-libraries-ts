@@ -8,18 +8,19 @@ This package owns verified external-chain clients. Contract ABIs are published
 by `wire-ethereum`, the Solana IDL is published by `wire-solana`, and immutable
 deployment profiles remain caller-supplied.
 
-The Sandbox candidate pairs Ethereum **0.5.0-preview.1** (V4 staking, V3
-withdrawal queue and hash-chained OPP outbound messages) with Solana
-**0.5.0-preview.1**. Both packages come from one verified deployment handoff:
-[Ethereum 2182637f](https://github.com/Wire-Network/wire-ethereum/commit/2182637f837525de35887e715a1b31400e54e249),
-[Solana 3464dfb2](https://github.com/Wire-Network/wire-solana/commit/3464dfb202012d46d0197a66810f3cd0474a75e6), and
-[Sysio e4381919](https://github.com/Wire-Network/wire-sysio/commit/e43819194c02034c6f18a580adb87ac0666b883e).
-The exact cohort passed [25 coordinated flows](https://github.com/Wire-Network/wire-platform-build-system/actions/runs/46935812298).
-Preview names identify an untagged deployment candidate, not a stable platform
-release. Consumer manifests pin complete versions; npm dist-tags never select a
-runtime deployment. It replaces the retired Sandbox 0.4.4 / 0.4.5 pair.
-Devnet **0.4.6 / 0.4.7** and Testnet **0.4.3 / 0.4.2** remain supported.
-Selection uses exact paired interface identity followed by live
+The current Devnet pair is Ethereum **0.5.0-preview.2** (V3 staking and V2
+withdrawal queue) with Solana **0.5.0-preview.2**. Ethereum comes from
+[the December 4 cluster release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261204_143713).
+Solana uses the supplied executable verified byte-for-byte against Devnet, with
+an IDL generated from the cluster-pinned source and `development` features.
+Its handoff records the source commit as an explicit operator assumption;
+source-to-binary reproducibility and the original compiler toolchain are unverified.
+The executable/IDL hashes and handoff checksum remain exact package inputs.
+
+Sandbox **0.5.0-preview.1 / 0.5.0-preview.1** and Testnet **0.4.3 / 0.4.2**
+remain supported. The retired Devnet **0.4.6 / 0.4.7** pair is removed.
+Consumer manifests pin complete versions; npm dist-tags never select a runtime
+deployment. Selection uses exact paired interface identity followed by live
 runtime verification; network names and version strings never authorize a match.
 
 **Temporary pre-RC compatibility — remove as soon as the RC is fixed:** once all
@@ -171,10 +172,10 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-Sandbox (`0.5.0-preview.1 / 0.5.0-preview.1`) and the temporarily retained Devnet
-(`0.4.6 / 0.4.7`) and Testnet (`0.4.3 / 0.4.2`) suites are selected by exact
-interface and live runtime verification. Remove both retained suites after their
-approved RC migration, as described above.
+Devnet (`0.5.0-preview.2 / 0.5.0-preview.2`), retained Sandbox
+(`0.5.0-preview.1 / 0.5.0-preview.1`) and Testnet (`0.4.3 / 0.4.2`) suites
+are selected by exact interface and live runtime verification. Remove retained
+suites after their approved RC migration, as described above.
 Requests use the verified producer IDL's withdrawal arguments.
 Earlier pairs are not retained;
 older deployments require their matching SDK release. Consumers must provide a
