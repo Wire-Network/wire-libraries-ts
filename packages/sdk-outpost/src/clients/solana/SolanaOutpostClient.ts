@@ -1,6 +1,7 @@
+import { SolanaSplCustodyClient } from "./SolanaSplCustodyClient.js"
 import { SolanaSyndicationClient } from "./SolanaSyndicationClient.js"
 import { SolanaWithdrawalClient } from "./SolanaWithdrawalClient.js"
-import { Program } from "@coral-xyz/anchor"
+import { Program, type Idl } from "@coral-xyz/anchor"
 import type { LiqsolCore } from "@wireio/outpost-solana-artifacts"
 import {
   liqsolCoreIdl as devnetIdl,
@@ -85,6 +86,14 @@ export class SolanaOutpostClient {
   /** User-owned native withdrawal requests and claims. */
   get withdrawals(): SolanaWithdrawalClient {
     return new SolanaWithdrawalClient(this.syndication)
+  }
+
+  /**
+   * Plain token custody deposits. Fails when the verified program's IDL has no
+   * `depositSpl` with an acknowledged risk tier.
+   */
+  get splCustody(): SolanaSplCustodyClient {
+    return new SolanaSplCustodyClient(this.liqsolCore.idl as Idl)
   }
 
   /** Deployment profile used to verify and connect this client. */

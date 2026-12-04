@@ -17,6 +17,7 @@ import {
   type SolanaOutpostClientOptions
 } from "@wireio/sdk-outpost"
 import {
+  DepositSplProgramIdl,
   createOutpostDeploymentProfileFixture,
   createSolanaProgramAccountData,
   createSolanaProgramDataAccountData,
@@ -81,6 +82,25 @@ describe("SolanaOutpostClient", () => {
     expect(program.programId.toBase58()).toBe(
       profile.solana.programs[SolanaProgramName.liqsolCore].address
     )
+  })
+
+  it("opens token custody only on a program that acknowledges a tier", async () => {
+    const profile = createOutpostDeploymentProfileFixture(),
+      provider = createSolanaProviderFixture(profile),
+      client = await createSolanaClient({ profile, provider }),
+      program = client.program(SolanaProgramName.liqsolCore)
+
+    expect(() => client.splCustody).toThrow(
+      "The liqsol-core IDL has no depositSpl instruction with an acknowledged riskTier"
+    )
+
+    const idl = jest
+      .spyOn(program, "idl", "get")
+      .mockReturnValue(DepositSplProgramIdl as any)
+    expect(client.splCustody.programId.toBase58()).toBe(
+      DepositSplProgramIdl.address
+    )
+    idl.mockRestore()
   })
 
   it("keeps cluster genesis verification scoped to each client", async () => {

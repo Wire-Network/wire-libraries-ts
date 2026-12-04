@@ -1,4 +1,4 @@
-import { AnchorProvider, Wallet } from "@coral-xyz/anchor"
+import { AnchorProvider, Program, Wallet, type Idl } from "@coral-xyz/anchor"
 import { Connection, Keypair, PublicKey } from "@solana/web3.js"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -47,6 +47,59 @@ const TestHash = "a".repeat(64),
       `${OutpostArtifactManifests.solana.package.name}/${SolanaProgramArtifact.programBinaryPath}`
     )
   )
+
+/** The producer liqsol_core IDL's `deposit_spl` instruction and tier enum. */
+export const DepositSplIdl = {
+  address: TestSolanaProgramAddress,
+  metadata: { name: "liqsol_core", version: "0.1.0", spec: "0.1.0" },
+  instructions: [
+    {
+      name: "deposit_spl",
+      discriminator: [224, 0, 198, 175, 198, 47, 105, 204],
+      accounts: [
+        { name: "depositor", signer: true },
+        { name: "global_state", writable: true },
+        { name: "distribution" },
+        { name: "outpost" },
+        { name: "outbound_message_buffer", writable: true },
+        { name: "mint" },
+        { name: "custody", writable: true },
+        { name: "pair", writable: true },
+        { name: "vault", writable: true },
+        { name: "source", writable: true },
+        { name: "token_program" }
+      ],
+      args: [
+        { name: "expected_revision", type: "u64" },
+        { name: "risk_tier", type: { defined: { name: "CustodyRiskTier" } } },
+        { name: "amount", type: "u64" },
+        { name: "max_fee", type: "u64" }
+      ]
+    }
+  ],
+  types: [
+    {
+      name: "CustodyRiskTier",
+      type: {
+        kind: "enum",
+        variants: [
+          { name: "Unspecified" },
+          { name: "Strict" },
+          { name: "IssuerRisk" }
+        ]
+      }
+    }
+  ]
+} as unknown as Idl
+
+/** {@link DepositSplIdl} as an Anchor program exposes it, with camelCase names. */
+export const DepositSplProgramIdl: Idl = new Program(
+  DepositSplIdl,
+  new AnchorProvider(
+    new Connection(TestSolanaRpcUrl),
+    new Wallet(Keypair.generate())
+  )
+).idl
 
 /** Create one deterministic Ethereum address for a fixture index. */
 function createEthereumAddress(index: number): string {

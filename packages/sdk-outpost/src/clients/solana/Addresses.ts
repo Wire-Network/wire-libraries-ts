@@ -25,7 +25,10 @@ export const SolanaSeeds = {
   payoutState: "payout_state",
   payRateHistory: "pay_rate_history",
   config: "outpost_config",
-  outboundMessageBuffer: "outbound_message_buffer"
+  outboundMessageBuffer: "outbound_message_buffer",
+  splCustody: "spl_custody",
+  splCustodyPair: "spl_custody_pair",
+  splCustodyAuthority: "spl_custody_authority"
 } as const
 
 /** Derive a program-owned address without caller-owned or environment-specific state. */

@@ -90,6 +90,14 @@ underwriting using platform capability evidence.
 
 Source confirmation does not prove shadow LIQ is spendable on Wire. Applications must separately check the linked Wire account, relay/bond release and its `sysio.liq` balance. No administrator bootstrap, automatic approval, faucet or collateral deposit is performed by these helpers.
 
+## Solana token custody
+
+`client.splCustody.depositSpl(input)` builds one deposit instruction for a
+`sysio.cust` pair read with sdk-core's `contracts.sysio.cust.CustodyClient`. The
+depositor acknowledges the pair's pinned risk tier. Access fails on a verified
+program whose IDL has no tiered `depositSpl`; none of the pinned producer
+artifacts has it yet.
+
 ## Solana native withdrawals
 
 `client.withdrawals.read(user)` discovers owned Token-2022 withdrawal receipts and

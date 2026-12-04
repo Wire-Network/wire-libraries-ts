@@ -9,3 +9,7 @@ const anchor = AnchorNamespace as typeof AnchorNamespace & AnchorDefaultExport
 
 /** The producer's BN constructor, shared by native ESM and transpiled consumers. */
 export const BN = (anchor.default ?? anchor).BN
+
+/** The producer's instruction coder, shared by native ESM and transpiled consumers. */
+export const BorshInstructionCoder = (anchor.default ?? anchor)
+  .BorshInstructionCoder
