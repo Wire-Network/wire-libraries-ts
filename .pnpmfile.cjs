@@ -35,14 +35,36 @@ const localOverrides = {}
 // WE CAN NOW USE THE MODELS WITHOUT ISSUE.
 // CIRCULAR DEP REMOVED
 
+/**
+ * Sibling repo roots. They default to the platform layout — `../wire-sysio`,
+ * `../wire-ethereum` and `../wire-solana` beside this repo — and a feature
+ * worktree whose siblings are ALSO worktrees points them at those with
+ * `WIRE_SYSIO_PATH`, `WIRE_ETHEREUM_PATH` and `WIRE_SOLANA_PATH`, so its
+ * `@wireio/*` links resolve to the sibling branches it is developed against.
+ * The `Linked …` lines `pnpm install` prints are the record of what resolved.
+ *
+ * @param {string} repo sibling repo directory name, e.g. `wire-sysio`
+ * @param {string} variable environment variable that overrides it
+ * @returns {string}
+ */
+function siblingRepoPath(repo, variable) {
+  return Path.resolve(process.env[variable] || Path.resolve(__dirname, "..", repo))
+}
+
+const wireSysioPath = siblingRepoPath("wire-sysio", "WIRE_SYSIO_PATH")
+
 const wirePkgPaths = [
   ...["typescript", "solidity"].map(target => [
     `@wireio/opp-${target}-models`,
-    Path.resolve(__dirname, "..", "wire-sysio", "build", "opp", target)
+    Path.join(wireSysioPath, "build", "opp", target)
   ]),
-  ...["ethereum","solana"].map(target => [
-      `@wireio/outpost-${target}-artifacts`,
-      Path.resolve(__dirname, "..", `wire-${target}`, "build", "sdk-artifacts")
+  ...["ethereum", "solana"].map(target => [
+    `@wireio/outpost-${target}-artifacts`,
+    Path.join(
+      siblingRepoPath(`wire-${target}`, `WIRE_${target.toUpperCase()}_PATH`),
+      "build",
+      "sdk-artifacts"
+    )
   ])
 ]
 
