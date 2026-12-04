@@ -6,8 +6,8 @@ import {
 } from "@wireio/sdk-outpost"
 import { SolanaOutpostArtifactManifest as SolanaV042Manifest } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import { EthereumOutpostArtifactManifest as EthereumV043Manifest } from "@wireio/outpost-ethereum-artifacts-v0-4-3"
-import { EthereumOutpostArtifactManifest as EthereumV046Manifest } from "@wireio/outpost-ethereum-artifacts-v0-4-6"
-import { SolanaOutpostArtifactManifest as SolanaV047Manifest } from "@wireio/outpost-solana-artifacts-v0-4-7"
+import { EthereumOutpostArtifactManifest as EthereumV050Preview1Manifest } from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
+import { SolanaOutpostArtifactManifest as SolanaV050Preview1Manifest } from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
 import { sha256 } from "ethers"
 import {
   CurrentOutpostArtifactSuite,
@@ -45,18 +45,18 @@ describe("OutpostDeploymentVerifier", () => {
     ).resolves.toBe(CurrentOutpostArtifactSuite)
   })
 
-  it("requires both registered Devnet interfaces before selecting the new suite", () => {
+  it("requires both retained Sandbox interfaces before selecting its suite", () => {
     const profile = createOutpostDeploymentProfileFixture(
-      EthereumV046Manifest,
-      "@wireio/outpost-ethereum-artifacts-v0-4-6"
+      EthereumV050Preview1Manifest,
+      "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
     )
     expect(OutpostArtifactRegistry.candidates(profile)).toHaveLength(0)
     profile.solana.programs.liqsolCore.idlSha256 =
-      SolanaV047Manifest.programs.liqsolCore.idlSha256
+      SolanaV050Preview1Manifest.programs.liqsolCore.idlSha256
     expect(OutpostArtifactRegistry.candidates(profile)).toMatchObject([
       {
-        ethereum: { manifest: EthereumV046Manifest },
-        solana: { manifest: SolanaV047Manifest }
+        ethereum: { manifest: EthereumV050Preview1Manifest },
+        solana: { manifest: SolanaV050Preview1Manifest }
       }
     ])
   })

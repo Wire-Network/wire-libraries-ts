@@ -3,9 +3,9 @@ import { SolanaWithdrawalClient } from "./SolanaWithdrawalClient.js"
 import { Program } from "@coral-xyz/anchor"
 import type { LiqsolCore } from "@wireio/outpost-solana-artifacts"
 import {
-  liqsolCoreIdl as devnetIdl,
-  type LiqsolCore as DevnetLiqsolCore
-} from "@wireio/outpost-solana-artifacts-v0-4-7"
+  liqsolCoreIdl as preview1Idl,
+  type LiqsolCore as Preview1LiqsolCore
+} from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
 import type { LiqsolCore as LiqsolCoreV042 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import { match } from "ts-pattern"
 
@@ -23,9 +23,9 @@ import {
   hasWithdrawalNonce
 } from "./Types.js"
 
-/** Identify the deployed development IDL by its registered producer export. */
-function isDevnetIdl(idl: SupportedLiqsolCore): idl is DevnetLiqsolCore {
-  return idl === devnetIdl
+/** Identify the retained preview IDL by its registered producer export. */
+function isPreview1Idl(idl: SupportedLiqsolCore): idl is Preview1LiqsolCore {
+  return idl === preview1Idl
 }
 
 /** Strictly typed access to one verified Solana outpost deployment. */
@@ -55,8 +55,8 @@ export class SolanaOutpostClient {
 
     const idl = artifactSuite.solana.idls[SolanaProgramName.liqsolCore]
     // Anchor's constructor cannot infer its generic from the supplied IDL.
-    if (isDevnetIdl(idl)) {
-      this.liqsolCore = new Program<DevnetLiqsolCore>(
+    if (isPreview1Idl(idl)) {
+      this.liqsolCore = new Program<Preview1LiqsolCore>(
         { ...idl, address },
         options.provider
       )
