@@ -45,9 +45,7 @@ describe("source-owned outpost artifacts", () => {
     expect(OutpostArtifactManifests.solana.package.name).toBe(
       "@wireio/outpost-solana-artifacts"
     )
-    expect(OutpostArtifactManifests.ethereum.package.version).toBe(
-      "0.5.0-preview.2"
-    )
+    expect(OutpostArtifactManifests.ethereum.package.version).toBe("0.5.0")
     expect(OutpostArtifactManifests.solana.package.version).toBe(
       "0.5.0-preview.2"
     )

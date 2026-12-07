@@ -8,7 +8,7 @@ This package owns verified external-chain clients. Contract ABIs are published
 by `wire-ethereum`, the Solana IDL is published by `wire-solana`, and immutable
 deployment profiles remain caller-supplied.
 
-The current Devnet pair is Ethereum **0.5.0-preview.2** (V3 staking and V2
+The current Devnet pair is Ethereum **0.5.0** (V3 staking and V2
 withdrawal queue) with Solana **0.5.0-preview.2**. Ethereum comes from
 [the December 4 cluster release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261204_143713).
 Solana uses the supplied executable verified byte-for-byte against Devnet, with
@@ -16,6 +16,8 @@ an IDL generated from the cluster-pinned source and `development` features.
 Its handoff records the source commit as an explicit operator assumption;
 source-to-binary reproducibility and the original compiler toolchain are unverified.
 The executable/IDL hashes and handoff checksum remain exact package inputs.
+Official cluster archives use ordinary artifact versions; separate deployment
+handoffs use previews. The two producers need not share a version number.
 
 Sandbox **0.5.0-preview.1 / 0.5.0-preview.1** and Testnet **0.4.3 / 0.4.2**
 remain supported. The retired Devnet **0.4.6 / 0.4.7** pair is removed.
@@ -172,7 +174,7 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-Devnet (`0.5.0-preview.2 / 0.5.0-preview.2`), retained Sandbox
+Devnet (`0.5.0 / 0.5.0-preview.2`), retained Sandbox
 (`0.5.0-preview.1 / 0.5.0-preview.1`) and Testnet (`0.4.3 / 0.4.2`) suites
 are selected by exact interface and live runtime verification. Remove retained
 suites after their approved RC migration, as described above.
