@@ -57,7 +57,7 @@ after building those outputs; otherwise the exact registry versions remain in us
 
 | Family   | Generated clients and workflows                                          |
 | -------- | ------------------------------------------------------------------------- |
-| Ethereum | `OPP`, `OPPInbound`, `BAR`, node-owner registration, native deposit, syndication and withdrawals |
+| Ethereum | `OPP`, `OPPInbound`, `BAR`, node-owner registration, native deposit, syndication, withdrawals and token custody |
 | Solana   | `liqsol_core`, native deposit, PostLaunch syndication, withdrawals and OPP transport |
 
 Client creation verifies all four boundaries before returning:
@@ -97,6 +97,17 @@ Source confirmation does not prove shadow LIQ is spendable on Wire. Applications
 depositor acknowledges the pair's pinned risk tier. Access fails on a verified
 program whose IDL has no tiered `depositSpl`; none of the pinned producer
 artifacts has it yet.
+
+## Ethereum token custody
+
+`client.tokenCustody` deposits the plain ERC-20 token the Ethereum outpost holds in
+custody. `read(owner)` returns the contract's applied policy with the wallet's
+balance and allowance; `approve(amount)` approves that exact amount; and
+`syndicate(input)` deposits against a `sysio.cust` pair read with sdk-core's
+`contracts.sysio.cust.CustodyClient`. The depositor acknowledges the pair's pinned
+risk tier. Both writes return the transaction immediately; store its hash before
+waiting. The profile must identify `TokenCustody`, and access fails on verified
+artifacts without it; none of the pinned producer artifacts has it yet.
 
 ## Solana native withdrawals
 

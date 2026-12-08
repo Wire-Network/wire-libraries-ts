@@ -20,7 +20,10 @@ import {
   SolanaUpgradeableLoaderProgramId,
   parseOutpostDeploymentProfile
 } from "@wireio/sdk-outpost"
-import type { EthereumOutpostArtifactSuite } from "@wireio/sdk-outpost/artifacts/Registry"
+import {
+  ethereumContractArtifact,
+  type EthereumOutpostArtifactSuite
+} from "@wireio/sdk-outpost/artifacts/Registry"
 
 const TestHash = "a".repeat(64),
   TestWireChainId = "c".repeat(64),
@@ -112,7 +115,7 @@ export function createEthereumImplementationCode(
   artifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   packageName = artifacts.package.name
 ): string {
-  const artifact = artifacts.contracts[contractName],
+  const artifact = ethereumContractArtifact(artifacts, contractName),
     runtimeCode = Buffer.from(
       readFileSync(
         PackageRequire.resolve(`${packageName}/${artifact.runtimeBytecodePath}`)
@@ -160,15 +163,20 @@ export function createOutpostDeploymentProfileFixture(
   ethereumArtifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   ethereumArtifactPackage = ethereumArtifacts.package.name
 ): OutpostDeploymentProfile {
-  const ethereumContracts = Object.fromEntries(
-      Object.values(EthereumContractName).map((contractName, index) => [
+  const publishedContractNames = Object.values(EthereumContractName).filter(
+      contractName =>
+        ethereumContractArtifact(ethereumArtifacts, contractName) != null
+    ),
+    ethereumContracts = Object.fromEntries(
+      publishedContractNames.map((contractName, index) => [
         contractName,
         {
           address: createEthereumAddress(TestEthereumProxyAddressBase + index),
           implementationAddress: createEthereumAddress(
             TestEthereumImplementationAddressBase + index
           ),
-          abiSha256: ethereumArtifacts.contracts[contractName].abiSha256,
+          abiSha256: ethereumContractArtifact(ethereumArtifacts, contractName)
+            .abiSha256,
           implementationCodeSha256: sha256(
             createEthereumImplementationCode(
               contractName,

@@ -1,13 +1,4 @@
-import {
-  BAR__factory,
-  WithdrawalQueue__factory,
-  DepositManager__factory,
-  LiqEthToken__factory,
-  SyndicationPool__factory,
-  EthereumOutpostArtifactManifest,
-  OPPInbound__factory,
-  OPP__factory
-} from "@wireio/outpost-ethereum-artifacts"
+import * as EthereumCurrent from "@wireio/outpost-ethereum-artifacts"
 import * as EthereumV046 from "@wireio/outpost-ethereum-artifacts-v0-4-6"
 import * as EthereumV043 from "@wireio/outpost-ethereum-artifacts-v0-4-3"
 import {
@@ -22,8 +13,10 @@ import {
   SolanaOutpostArtifactManifest as SolanaV047ArtifactManifest,
   liqsolCoreIdl as solanaV047LiqsolCoreIdl
 } from "@wireio/outpost-solana-artifacts-v0-4-7"
+import type { ContractRunner } from "ethers"
 import { match } from "ts-pattern"
 
+import type { EthereumTokenCustodyContract } from "../clients/ethereum/EthereumTokenCustodyContract.js"
 import {
   EthereumContractName,
   OutpostChainFamily,
@@ -32,14 +25,45 @@ import {
 } from "../deployments/index.js"
 
 type EthereumProducerBindings =
-  | typeof import("@wireio/outpost-ethereum-artifacts")
+  | typeof EthereumCurrent
   | typeof EthereumV043
   | typeof EthereumV046
 
-/** Generated ethers factories keyed by the contract name in a verified profile. */
-export type EthereumOutpostArtifactFactories = {
-  readonly [Name in EthereumContractName]: EthereumProducerBindings[`${Name}__factory`]
+/** Contracts that every registered producer package publishes. */
+type EthereumCommonContractName = Exclude<
+  EthereumContractName,
+  EthereumContractName.TokenCustody
+>
+
+/** A producer package's `TokenCustody` ethers factory. */
+export interface EthereumTokenCustodyFactory {
+  /** Binds the contract at one address. */
+  connect(
+    address: string,
+    runner?: ContractRunner
+  ): EthereumTokenCustodyContract
 }
+
+/** The bindings a producer package adds once it publishes `TokenCustody`. */
+interface EthereumTokenCustodyBindings {
+  readonly TokenCustody__factory?: EthereumTokenCustodyFactory
+}
+
+/** Factories for the contracts every producer package publishes. */
+type EthereumCommonArtifactFactories = {
+  readonly [Name in EthereumCommonContractName]: EthereumProducerBindings[`${Name}__factory`]
+}
+
+/** Generated ethers factories keyed by the contract name in a verified profile. */
+export interface EthereumOutpostArtifactFactories
+  extends EthereumCommonArtifactFactories {
+  /** Absent from a package that predates `TokenCustody`. */
+  readonly [EthereumContractName.TokenCustody]?: EthereumTokenCustodyFactory
+}
+
+/** One contract's entry in a producer manifest. */
+export type EthereumContractArtifact =
+  EthereumProducerBindings["EthereumOutpostArtifactManifest"]["contracts"][EthereumCommonContractName]
 
 /** Generated Anchor IDLs keyed by deployment identity. */
 export interface SolanaOutpostArtifactIdls {
@@ -86,18 +110,30 @@ export interface OutpostArtifactInterfaceMismatch {
   readonly expected: string
 }
 
+/** Stands for the digest of a contract the producer package does not publish. */
+const UnpublishedInterface = "no published interface"
+
+/** The current package, whose `TokenCustody` binding is present once published. */
+const EthereumCurrentBindings: typeof EthereumCurrent &
+  EthereumTokenCustodyBindings = EthereumCurrent
+
 /** Current producer package pair compiled into this SDK branch. */
 export const CurrentOutpostArtifactSuite = {
   ethereum: {
-    manifest: EthereumOutpostArtifactManifest,
+    manifest: EthereumCurrent.EthereumOutpostArtifactManifest,
     factories: {
-      [EthereumContractName.WithdrawalQueue]: WithdrawalQueue__factory,
-      [EthereumContractName.BAR]: BAR__factory,
-      [EthereumContractName.DepositManager]: DepositManager__factory,
-      [EthereumContractName.LiqEthToken]: LiqEthToken__factory,
-      [EthereumContractName.SyndicationPool]: SyndicationPool__factory,
-      [EthereumContractName.OPP]: OPP__factory,
-      [EthereumContractName.OPPInbound]: OPPInbound__factory
+      [EthereumContractName.WithdrawalQueue]:
+        EthereumCurrent.WithdrawalQueue__factory,
+      [EthereumContractName.BAR]: EthereumCurrent.BAR__factory,
+      [EthereumContractName.DepositManager]:
+        EthereumCurrent.DepositManager__factory,
+      [EthereumContractName.LiqEthToken]: EthereumCurrent.LiqEthToken__factory,
+      [EthereumContractName.SyndicationPool]:
+        EthereumCurrent.SyndicationPool__factory,
+      [EthereumContractName.TokenCustody]:
+        EthereumCurrentBindings.TokenCustody__factory,
+      [EthereumContractName.OPP]: EthereumCurrent.OPP__factory,
+      [EthereumContractName.OPPInbound]: EthereumCurrent.OPPInbound__factory
     }
   },
   solana: {
@@ -159,6 +195,17 @@ const RegisteredOutpostArtifactSuites: readonly OutpostArtifactSuite[] = [
   }
 ]
 
+/** Return one contract's manifest entry, absent when the suite predates the contract. */
+export function ethereumContractArtifact(
+  manifest: EthereumOutpostArtifactSuite["manifest"],
+  contractName: EthereumContractName
+): EthereumContractArtifact {
+  const contracts: Partial<
+    Record<EthereumContractName, EthereumContractArtifact>
+  > = manifest.contracts
+  return contracts[contractName]
+}
+
 /** Return Ethereum interface mismatches for one artifact suite. */
 function ethereumInterfaceMismatches(
   profile: OutpostDeploymentProfile,
@@ -167,7 +214,11 @@ function ethereumInterfaceMismatches(
   return Object.values(EthereumContractName).flatMap(contractName => {
     const deployment = profile.ethereum.contracts[contractName]
     if (deployment == null) return []
-    const expected = suite.ethereum.manifest.contracts[contractName].abiSha256
+    const artifact = ethereumContractArtifact(
+        suite.ethereum.manifest,
+        contractName
+      ),
+      expected = artifact == null ? UnpublishedInterface : artifact.abiSha256
     return deployment.abiSha256 === expected
       ? []
       : [

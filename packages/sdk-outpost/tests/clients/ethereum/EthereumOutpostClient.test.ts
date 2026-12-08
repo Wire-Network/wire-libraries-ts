@@ -96,6 +96,18 @@ describe("EthereumOutpostClient", () => {
     expect(() => client.withdrawals).toThrow("no WithdrawalQueue identity")
   })
 
+  it("refuses token custody when the profile does not identify it", async () => {
+    const profile = createOutpostDeploymentProfileFixture()
+    delete profile.ethereum.contracts[EthereumContractName.TokenCustody]
+    const client = await createEthereumClient({
+      profile,
+      connection: createEthereumProviderFixture(profile)
+    })
+
+    expect(client.syndication).toBeDefined()
+    expect(() => client.tokenCustody).toThrow("no TokenCustody identity")
+  })
+
   it("rejects the wrong Ethereum chain", async () => {
     const profile = createOutpostDeploymentProfileFixture(),
       provider = createEthereumProviderFixture(profile)

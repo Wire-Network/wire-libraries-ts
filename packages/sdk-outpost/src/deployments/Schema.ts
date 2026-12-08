@@ -70,6 +70,8 @@ export const OutpostDeploymentProfileSchema = z
           EthereumContractDeploymentProfileSchema.optional(),
         [EthereumContractName.SyndicationPool]:
           EthereumContractDeploymentProfileSchema.optional(),
+        [EthereumContractName.TokenCustody]:
+          EthereumContractDeploymentProfileSchema.optional(),
         [EthereumContractName.OPP]: EthereumContractDeploymentProfileSchema,
         [EthereumContractName.OPPInbound]:
           EthereumContractDeploymentProfileSchema

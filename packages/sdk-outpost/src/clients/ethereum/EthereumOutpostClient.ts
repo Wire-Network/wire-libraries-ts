@@ -10,6 +10,7 @@ import { OutpostDeploymentVerifier } from "../../verification/index.js"
 import { ethereumProvider } from "./Connection.js"
 import { EthereumContractMap, EthereumOutpostClientOptions } from "./Types.js"
 import { EthereumSyndicationClient } from "./EthereumSyndicationClient.js"
+import { EthereumTokenCustodyClient } from "./EthereumTokenCustodyClient.js"
 import { EthereumWithdrawalClient } from "./EthereumWithdrawalClient.js"
 import { EthereumNodeOwnerClient } from "./EthereumNodeOwnerClient.js"
 
@@ -76,6 +77,17 @@ export class EthereumOutpostClient {
     )
   }
 
+  /**
+   * Plain token custody deposits. Fails when the profile has no `TokenCustody`
+   * or the verified artifacts predate it.
+   */
+  get tokenCustody(): EthereumTokenCustodyClient {
+    return new EthereumTokenCustodyClient(
+      this.contract(EthereumContractName.TokenCustody),
+      this.options.connection
+    )
+  }
+
   /** Deployment profile used to verify and connect this client. */
   get profile(): EthereumOutpostClientOptions["profile"] {
     return this.options.profile
@@ -118,6 +130,17 @@ export class EthereumOutpostClient {
             connection
           )
         )
+        .with(EthereumContractName.TokenCustody, () => {
+          const address = this.assertContractAddress(
+            EthereumContractName.TokenCustody
+          )
+          if (factories.TokenCustody == null) {
+            throw new Error(
+              "The verified Ethereum artifacts have no TokenCustody contract"
+            )
+          }
+          return factories.TokenCustody.connect(address, connection)
+        })
         .with(EthereumContractName.BAR, () => {
           const bar = profile.ethereum.contracts[EthereumContractName.BAR]
           if (bar == null) {

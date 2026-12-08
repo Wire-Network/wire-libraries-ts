@@ -11,6 +11,7 @@ export enum EthereumContractName {
   DepositManager = "DepositManager",
   LiqEthToken = "LiqEthToken",
   SyndicationPool = "SyndicationPool",
+  TokenCustody = "TokenCustody",
   OPP = "OPP",
   OPPInbound = "OPPInbound"
 }

@@ -7,6 +7,7 @@ import {
   type OutpostDeploymentProfile
 } from "../deployments/index.js"
 import {
+  ethereumContractArtifact,
   outpostArtifactInterfaceMismatches,
   type OutpostArtifactSuite
 } from "./Registry.js"
@@ -56,8 +57,14 @@ export function assertEthereumRuntimeSuiteCompatibility(
   code: string,
   suite: OutpostArtifactSuite
 ): void {
-  const artifact = suite.ethereum.manifest.contracts[contractName],
-    runtimeReferences = [
+  const artifact = ethereumContractArtifact(
+    suite.ethereum.manifest,
+    contractName
+  )
+  if (artifact == null) {
+    throw new Error(`Ethereum ${contractName} has no published artifact runtime`)
+  }
+  const runtimeReferences = [
       ...artifact.runtimeLinkReferences,
       ...artifact.runtimeImmutableReferences
     ].sort((left, right) => left.start - right.start),

@@ -5,9 +5,16 @@ import { SolanaOutpostArtifactManifest as SolanaV042Manifest } from "@wireio/out
 
 import {
   CurrentOutpostArtifactSuite,
-  OutpostArtifactRegistry
+  ethereumContractArtifact,
+  OutpostArtifactRegistry,
+  outpostArtifactInterfaceMismatches
 } from "@wireio/sdk-outpost/artifacts/Registry"
-import { EthereumContractName, SolanaProgramName } from "@wireio/sdk-outpost"
+import { assertEthereumRuntimeSuiteCompatibility } from "@wireio/sdk-outpost/artifacts/SuiteCompatibility"
+import {
+  EthereumContractName,
+  OutpostChainFamily,
+  SolanaProgramName
+} from "@wireio/sdk-outpost"
 
 import { createOutpostDeploymentProfileFixture } from "../Fixtures.js"
 
@@ -34,6 +41,49 @@ describe("OutpostArtifactRegistry", () => {
       MismatchedInterfaceDigest
 
     expect(OutpostArtifactRegistry.candidates(profile)).toEqual([])
+  })
+
+  it("refuses a profile naming a contract the suite does not publish", () => {
+    const profile = createOutpostDeploymentProfileFixture(
+        EthereumV043Manifest,
+        "@wireio/outpost-ethereum-artifacts-v0-4-3"
+      ),
+      suite = {
+        ethereum: {
+          manifest: EthereumV043Manifest,
+          factories: CurrentOutpostArtifactSuite.ethereum.factories
+        },
+        solana: CurrentOutpostArtifactSuite.solana
+      }
+    profile.ethereum.contracts[EthereumContractName.TokenCustody] =
+      profile.ethereum.contracts[EthereumContractName.OPP]
+
+    expect(
+      ethereumContractArtifact(
+        EthereumV043Manifest,
+        EthereumContractName.TokenCustody
+      )
+    ).toBeUndefined()
+    expect(
+      outpostArtifactInterfaceMismatches(
+        profile,
+        OutpostChainFamily.ethereum,
+        suite
+      )
+    ).toEqual([
+      {
+        label: "Ethereum TokenCustody ABI",
+        actual: profile.ethereum.contracts[EthereumContractName.OPP].abiSha256,
+        expected: "no published interface"
+      }
+    ])
+    expect(() =>
+      assertEthereumRuntimeSuiteCompatibility(
+        EthereumContractName.TokenCustody,
+        "0x01",
+        suite
+      )
+    ).toThrow("Ethereum TokenCustody has no published artifact runtime")
   })
 
   it("retains the older paired deployment without mixing its interfaces with the new suite", () => {

@@ -1,4 +1,6 @@
 export * from "./EthereumNodeOwnerClient.js"
 export * from "./Types.js"
 export type * from "./EthereumSyndicationClient.js"
+export type * from "./EthereumTokenCustodyClient.js"
+export type * from "./EthereumTokenCustodyContract.js"
 export type * from "./EthereumWithdrawalClient.js"
