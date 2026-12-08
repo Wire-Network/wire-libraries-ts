@@ -21,17 +21,12 @@ current publication policy; custom handoffs do not require preview versions.
 See the [Ethereum](https://github.com/Wire-Network/wire-ethereum#readme) and
 [Solana](https://github.com/Wire-Network/wire-solana#readme) publication instructions.
 
-Sandbox **0.5.0-preview.1 / 0.5.0-preview.1** and Testnet **0.4.3 / 0.4.2**
-remain supported. The retired Devnet **0.4.6 / 0.4.7** pair is removed.
 Consumer manifests pin complete versions; npm dist-tags never select a runtime
 deployment. Selection uses exact paired interface identity followed by live
 runtime verification; network names and version strings never authorize a match.
+See [artifact compatibility](#artifact-compatibility) for retained deployments
+and their removal criteria.
 
-**Temporary pre-RC compatibility — remove as soon as the RC is fixed:** once all
-supported deployments have moved to the approved RC, delete retained suites,
-dependency aliases, old IDL types and legacy withdrawal/minimum branches together
-with their tests. Keep this support only until the retained deployments have actually migrated;
-do not carry it into mainnet.
 The package supplies artifacts only; a fresh deployment still needs its own
 verified profile, endpoints and acceptance. SDK versions use the normal release workflow.
 
@@ -176,15 +171,23 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-Devnet (`0.5.1 / 0.5.1`), retained Sandbox
-(`0.5.0-preview.1 / 0.5.0-preview.1`) and Testnet (`0.4.3 / 0.4.2`) suites
-are selected by exact interface and live runtime verification. Remove retained
-suites after their approved RC migration, as described above.
-Requests use the verified producer IDL's withdrawal arguments.
-Earlier pairs are not retained;
-older deployments require their matching SDK release. Consumers must provide a
-fresh deployment profile and pass exact live runtime verification before use.
-Artifact compatibility alone does not establish swap or operator readiness.
+| Deployment | Ethereum artifacts | Solana artifacts |
+| --- | --- | --- |
+| Devnet | `0.5.1` | `0.5.1` |
+| Sandbox | `0.5.0-preview.1` | `0.5.0-preview.1` |
+| Testnet | `0.4.3` | `0.4.2` |
+
+**Temporary compatibility:** retain Sandbox and Testnet until each deployment is
+explicitly retired or migrated. Publishing a new RC alone does not remove their
+support. Then remove that pair's registry entry, dependency aliases and generated
+type unions together with its tests. After Testnet retires, also remove its
+counter-based Solana withdrawal requests, positive-only syndication minimum and
+Ethereum DepositManager claim path, provided no remaining suite needs them.
+
+The retired Devnet `0.4.6 / 0.4.7` pair is no longer included. Older deployments
+require their matching SDK release. Supported pairs still require a fresh
+caller-supplied profile and exact interface/live runtime verification; artifact
+compatibility alone does not establish swap or operator readiness.
 
 A same-code respin needs a new profile; changed deployable bytes require matching
 producer artifacts and an SDK release. The client facade remains unchanged.
