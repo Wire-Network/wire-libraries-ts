@@ -8,6 +8,16 @@ test.each(["cjs", "esm"])(
     const filename = resolve(__dirname, "yield-consumer.ts")
     const source = `
     import type { SwapYieldSnapshot } from "../../../../lib/${format}/contracts/sysio/swap/Types.js"
+    import { quoteSwapRoute } from "../../../../lib/${format}/contracts/sysio/swap/Route.js"
+    import type { SwapRouteQuoteOptions } from "../../../../lib/${format}/contracts/sysio/swap/Route.js"
+    import { getSyndicationAllowance } from "../../../../lib/${format}/contracts/sysio/synd/Capacity.js"
+    import type { SyndicationAllowanceOptions } from "../../../../lib/${format}/contracts/sysio/synd/Capacity.js"
+    declare const route: SwapRouteQuoteOptions
+    declare const allowance: SyndicationAllowanceOptions
+    const minimum: string = quoteSwapRoute(route).second.minimumOutput.quantity
+    const available: bigint = getSyndicationAllowance(allowance).available
+    // @ts-expect-error Unknown bucket is different from verified absence.
+    const unreadBucket: SyndicationAllowanceOptions = { ...allowance, bucket: undefined }
     const absent: SwapYieldSnapshot = { account: null, index: null }
     // @ts-expect-error An unperformed read is not a verified absent row.
     const unread: SwapYieldSnapshot = { account: undefined, index: undefined }

@@ -346,8 +346,39 @@ settlement. The caller must check authority, Andon, custody coverage and output
 delivery, reject zero output/minimum dust quotes, and enforce the minimum output
 on-chain. Tolerance is caller policy, not a fee or validity guarantee. The
 helper rejects unsafe numeric inputs, malformed values and overflow; it does not
-model corrupt uint128 wraparound or multi-hop routing. Unit vectors cover
+model corrupt uint128 wraparound. For two-pool routing, use the composition
+helper below. Unit vectors cover
 arithmetic; they do not establish live deployment parity.
+
+### Two-pool routes and transfer allowance
+
+`contracts.sysio.swap.quoteSwapRoute({ pools: [first, second], input, slippageBps })`
+composes two distinct pools from the same depot. Read both pool/yield snapshots
+as one set using the coherence rules above. It returns `first`, `second`, the
+fixed `intermediate` spend and estimated `remainder`. The first minimum funds
+the second hop; the final minimum uses one end-to-end tolerance. Execute both
+hops atomically with those minima. Excess intermediate tokens remain in the
+wallet. `SwapRouteMinimumError` identifies dust or an unsatisfied route minimum;
+malformed state and token mismatches remain errors. This is not route discovery
+or cross-chain execution.
+
+`contracts.sysio.synd.getSyndicationAllowance({ config, bucket, direction, chainTime })`
+projects the current time-based release/return bucket from generated `syndconfig`
+and `buckets` rows and observed depot block time. It returns exact base-unit
+`available`, `burst` and per-second `refill`. Supply an explicitly verified absent
+bucket as `null`; failed or incomplete reads cannot establish allowance. Pair and
+direction mismatches, unsafe integers and backwards observations are rejected.
+This follows the [time-based bucket implementation](https://github.com/Wire-Network/wire-sysio/blob/623479394b331239fe05d503aa1222fbc4c95e69/docs/sysio-synd.md).
+Retained epoch-based deployments require their existing consumer read path.
+
+Allowance is advisory, not reserved capacity: inbound principal can release in
+tranches, whereas a desyndication must fit its full gross amount including fees.
+Source buffers, underwriting shortfalls, custody stops and outpost delivery are
+separate observations. Neither helper establishes available underwriting capital
+or a delivery ETA. Consumers retain observation identity/time, refresh before
+signing, simulate candidates and enforce the actual contract checks. OPP limits
+do not restrict depot-only swaps. Gas pricing and cross-chain execution are not
+included.
 
 ### Pool pricing and valuation
 
