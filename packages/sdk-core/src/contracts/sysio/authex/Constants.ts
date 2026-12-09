@@ -1,6 +1,9 @@
 /** Default account that hosts the Wire AuthEx contract. */
 export const DEFAULT_AUTHEX_CONTRACT = "sysio.authex"
 
+/** Named KV index for the permanent Ethereum funding destination. */
+export const AUTHEX_FUNDING_BY_ADDRESS_INDEX = "byaddress"
+
 /** Named KV index for account-scoped AuthEx link reads. */
 export const AUTHEX_LINKS_BY_NAME_INDEX = "byname"
 

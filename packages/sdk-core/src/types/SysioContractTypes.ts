@@ -61,6 +61,18 @@ export interface SysioAuthexCreatelinkAction {
   nonce: number | string
 }
 
+/** sysio.authex::funding_key (type) */
+export interface SysioAuthexFundingKeyType {
+  pubkey_hash: string
+}
+
+/** sysio.authex::funding_row (type) */
+export interface SysioAuthexFundingRowType {
+  pubkey_hash: string
+  address_hash: string
+  account: string
+}
+
 /** sysio.authex::links_key (type) */
 export interface SysioAuthexLinksKeyType {
   key: number | string
@@ -89,6 +101,7 @@ export interface SysioAuthexContract {
     recordlink: SysioAuthexRecordlinkAction
   }
   tables: {
+    funding: SysioAuthexFundingRowType
     links: SysioAuthexLinksSType
   }
 }
@@ -4720,7 +4733,7 @@ export const SysioContractDefinitions: {
     name: SysioContractName.authex,
     account: "sysio.authex",
     actions: ["createlink", "recordlink"],
-    tables: ["links"],
+    tables: ["funding", "links"],
     tableBooleans: {}
   },
   [SysioContractName.bios]: {

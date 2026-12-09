@@ -2,6 +2,7 @@ import { arrayify, joinSignature } from "@ethersproject/bytes"
 import { hashMessage } from "@ethersproject/hash"
 import { SigningKey } from "@ethersproject/signing-key"
 
+import { Checksum256 } from "@wireio/sdk-core/chain/Checksum"
 import { KeyType } from "@wireio/sdk-core/chain/KeyType"
 import { PublicKey } from "@wireio/sdk-core/chain/PublicKey"
 import { contracts } from "@wireio/sdk-core"
@@ -17,7 +18,14 @@ const EVM = SysioAuthexChainkind.CHAIN_KIND_EVM,
 
 /** Creates a client backed by a programmable table reader. */
 function clientFixture(rows: Array<Record<string, unknown>> = []) {
-  const getTableRows = jest.fn(async () => ({ rows, more: false })),
+  const getTableRows = jest.fn<
+      Promise<{
+        rows: Array<Record<string, unknown>>
+        more: boolean
+        next_key?: string
+      }>,
+      []
+    >(async () => ({ rows, more: false })),
     pushTransaction = jest.fn(async (_action: any) => ({
       transaction_id: "trx-id"
     })),
@@ -87,6 +95,100 @@ describe("AuthexClient", () => {
         '{"bypubkey":"5a5abc059055ee67077b7703dd3bec864f7d55f22aa780e1385d04f2c41b307e"}',
       limit: 5
     })
+  })
+
+  test("reads funding by address and rejects a neighboring wallet's row", async () => {
+    const address = `0x${"12".repeat(20)}`
+    const hash = Checksum256.hash(arrayify(address)).toString()
+    const { client, getTableRows } = clientFixture([
+      { account: "alice", address_hash: hash, pubkey_hash: "ab".repeat(32) }
+    ])
+
+    await expect(client.getEthereumFundingAccount(address)).resolves.toBe(
+      "alice"
+    )
+    expect(getTableRows).toHaveBeenCalledWith({
+      code: "sysio.authex",
+      table: "funding",
+      scope: "sysio.authex",
+      json: true,
+      index_name: "byaddress",
+      lower_bound: JSON.stringify({ byaddress: hash }),
+      limit: 1
+    })
+    await expect(
+      client.getEthereumFundingAccount(`0x${"34".repeat(20)}`)
+    ).resolves.toBeNull()
+  })
+
+  test("lists linked accounts by Ethereum address without recovering a wallet key", async () => {
+    const address = `0x${"12".repeat(20)}`
+    const addressHash = Checksum256.hash(arrayify(address)).toString()
+    const publicKeyHash =
+      "5a5abc059055ee67077b7703dd3bec864f7d55f22aa780e1385d04f2c41b307e"
+    const primary = {
+      key: 0,
+      username: "bob",
+      chain_kind: EVM,
+      pub_key: COMPRESSED_PUBLIC_KEY
+    }
+    const second = { ...primary, key: 1, username: "alice" }
+    const { client, getTableRows } = clientFixture()
+    getTableRows
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            account: "bob",
+            address_hash: addressHash,
+            pubkey_hash: publicKeyHash
+          }
+        ],
+        more: false
+      })
+      .mockResolvedValueOnce({ rows: [primary, second], more: false })
+
+    await expect(client.getLinksByEthereumAddress(address)).resolves.toEqual([
+      primary,
+      second
+    ])
+    expect(getTableRows).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        lower_bound: JSON.stringify({ bypubkey: publicKeyHash })
+      })
+    )
+  })
+
+  test("follows the KV cursor to list all links for a shared key", async () => {
+    const first = {
+      key: 0,
+      username: "bob",
+      chain_kind: EVM,
+      pub_key: COMPRESSED_PUBLIC_KEY
+    }
+    const second = {
+      ...first,
+      key: 1,
+      username: "alice",
+      pub_key: UNCOMPRESSED_PUBLIC_KEY
+    }
+    const unrelated = {
+      ...first,
+      key: 2,
+      pub_key: `PUB_EM_${new SigningKey(`0x${"01".repeat(32)}`).compressedPublicKey.slice(2)}`
+    }
+    const { client, getTableRows } = clientFixture()
+    getTableRows
+      .mockResolvedValueOnce({ rows: [first], more: true, next_key: "cursor" })
+      .mockResolvedValueOnce({ rows: [second, unrelated], more: false })
+
+    await expect(
+      client.getLinksByPublicKey(COMPRESSED_PUBLIC_KEY)
+    ).resolves.toEqual([first, second])
+    expect(getTableRows).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ lower_bound: "cursor" })
+    )
   })
 
   test("signs, builds, and pushes a create-link action", async () => {
