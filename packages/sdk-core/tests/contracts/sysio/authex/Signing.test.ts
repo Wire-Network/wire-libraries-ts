@@ -20,7 +20,9 @@ const {
   createLinkSignatureFromRaw,
   createLinkSigningPayload,
   prepareCreateLink,
-  signCreateLink
+  signCreateLink,
+  EvmWalletRole,
+  signEvmWalletRole
 } = contracts.sysio.authex
 
 const EVM = SysioAuthexChainkind.CHAIN_KIND_EVM,
@@ -156,5 +158,63 @@ describe("AuthEx create-link signing", () => {
     expect(signer.sign).toHaveBeenCalledWith(proof.signingPayload)
     expect(proof.signature).toMatch(/^SIG_EM_/)
     expect(proof.publicKey).toBe(publicKey.toString())
+  })
+})
+
+describe("Ethereum wallet role proofs", () => {
+  test("binds the proof to the contract, role, account, outpost, address and nonce", async () => {
+    const { signingKey, publicKey } = ethereumFixture()
+    const signer = {
+      pubKey: publicKey,
+      sign: jest.fn(async (payload: Uint8Array) =>
+        signEthereumPayload(signingKey, payload)
+      )
+    }
+    const args = {
+      account: "alice",
+      chainCode: "ethereum",
+      signer,
+      nonce: NONCE
+    }
+    const payout = await signEvmWalletRole({
+      ...args,
+      role: EvmWalletRole.Payout
+    })
+    const operator = await signEvmWalletRole({
+      ...args,
+      role: EvmWalletRole.BatchOperator
+    })
+    const ethereumAddress = "1a642f0e3c3af545e7acbd38b07251b3990914f1"
+    expect(payout).toMatchObject({
+      account: "alice",
+      chainCode: "ETHEREUM",
+      address: ethereumAddress,
+      nonce: NONCE
+    })
+    const independentPayload = arrayify(
+      keccak256(
+        toUtf8Bytes(
+          [
+            "WIRE Ethereum wallet proof v1",
+            "sysio.synd",
+            "setevmpayout",
+            "alice",
+            "ETHEREUM",
+            ethereumAddress,
+            NONCE
+          ].join("|")
+        )
+      )
+    )
+    expect(signer.sign).toHaveBeenNthCalledWith(1, independentPayload)
+    expect(
+      Signature.from(payout.proof).verifyMessage(independentPayload, publicKey)
+    ).toBe(true)
+    expect(
+      Signature.from(operator.proof).verifyMessage(
+        independentPayload,
+        publicKey
+      )
+    ).toBe(false)
   })
 })

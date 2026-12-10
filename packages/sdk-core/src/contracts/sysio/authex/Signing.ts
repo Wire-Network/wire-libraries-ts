@@ -172,3 +172,62 @@ export async function signCreateLink(
     signature: signature.toString()
   }
 }
+
+/** Ethereum wallet roles whose proofs cannot be reused as each other. */
+export enum EvmWalletRole {
+  Payout = "setevmpayout",
+  BatchOperator = "setevmopkey"
+}
+
+const evmRoleContracts = {
+  [EvmWalletRole.Payout]: "sysio.synd",
+  [EvmWalletRole.BatchOperator]: "sysio.opreg"
+} as const
+
+/** Signs an Ethereum destination or operator assignment for one WIRE account and outpost. */
+export async function signEvmWalletRole(options: {
+  account: NameType
+  chainCode: string
+  role: EvmWalletRole
+  signer: SignerProvider
+  nonce?: number
+}) {
+  const { role, signer, nonce = Date.now() } = options
+  const account = Name.from(options.account).toString()
+  const chainCode = options.chainCode.trim().toUpperCase()
+  if (!account || !chainCode || chainCode.includes("|")) {
+    throw new Error("An account and outpost chain code are required.")
+  }
+  if (
+    signer.pubKey.type !== KeyType.EM ||
+    !Number.isSafeInteger(nonce) ||
+    nonce < 0
+  ) {
+    throw new Error(
+      "An Ethereum signer and a valid millisecond nonce are required."
+    )
+  }
+
+  const address = ethers.utils
+    .computeAddress(ethers.utils.hexlify(signer.pubKey.data.array))
+    .slice(2)
+    .toLowerCase()
+  const message = [
+    "WIRE Ethereum wallet proof v1",
+    evmRoleContracts[role],
+    role,
+    account,
+    chainCode,
+    address,
+    nonce
+  ].join("|")
+  const payload = createLinkSigningPayload(
+    message,
+    SysioAuthexChainkind.CHAIN_KIND_EVM
+  )
+  const proof = Signature.fromRaw(
+    await signer.sign(payload),
+    KeyType.EM
+  ).toString()
+  return { account, chainCode, address, proof, nonce }
+}
