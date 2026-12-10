@@ -3445,9 +3445,7 @@ export interface SysioSystemAddnodeownerAction {
 
 /** sysio.system::auth_sponsor_config (type) */
 export interface SysioSystemAuthSponsorConfigType {
-  max_permissions: number
-  max_links: number
-  max_total_bytes?: number | string | null
+  max_account_bytes: number
 }
 
 /** sysio.system::auth_sponsor_state (type) */
@@ -3948,9 +3946,7 @@ export interface SysioSystemSetalimitsAction {
 
 /** sysio.system::setauthspon (action) */
 export interface SysioSystemSetauthsponAction {
-  max_permissions: number
-  max_links: number
-  max_total_bytes?: number | string | null
+  max_account_bytes: number
 }
 
 /** sysio.system::setcode (action) */
