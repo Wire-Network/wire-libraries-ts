@@ -20,6 +20,8 @@ export interface SwapRouteQuote {
   first: SwapQuote
   /** Second trade with the original route-wide minimum output. */
   second: SwapQuote
+  /** Full first-hop output priced through the second pool; reference for the original route minimum. */
+  referenceOutput: ExtendedAsset
   /** Exact first-hop minimum to spend in the second hop. */
   intermediate: ExtendedAsset
   /** Estimated first-hop excess, left in the wallet; not guaranteed output. */
@@ -80,6 +82,7 @@ export function quoteSwapRoute(options: SwapRouteQuoteOptions): SwapRouteQuote {
     throw new SwapRouteMinimumError("This amount cannot meet the route minimum")
   return {
     first,
+    referenceOutput: expected.output,
     second: { ...second, minimumOutput: expected.minimumOutput },
     intermediate,
     remainder: poolAsset(

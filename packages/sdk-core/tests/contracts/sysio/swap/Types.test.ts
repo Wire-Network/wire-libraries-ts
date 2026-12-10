@@ -19,6 +19,7 @@ test.each(["cjs", "esm"])(
     const finalMinimum: bigint = getMinimumOutput(BigInt(net), 100)
     declare const route: SwapRouteQuoteOptions
     declare const allowance: SyndicationAllowanceOptions
+    const reference: string = quoteSwapRoute(route).referenceOutput.quantity
     const minimum: string = quoteSwapRoute(route).second.minimumOutput.quantity
     const available: bigint = getSyndicationAllowance(allowance).available
     // @ts-expect-error Unknown bucket is different from verified absence.

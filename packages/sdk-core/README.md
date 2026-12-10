@@ -355,7 +355,9 @@ arithmetic; they do not establish live deployment parity.
 `contracts.sysio.swap.quoteSwapRoute({ pools: [first, second], input, slippageBps })`
 composes two distinct pools from the same depot. Read both pool/yield snapshots
 as one set using the coherence rules above. It returns `first`, `second`, the
-fixed `intermediate` spend and estimated `remainder`. The first minimum funds
+fixed `intermediate` spend, estimated `remainder`, and `referenceOutput` used to
+set the original route minimum. The reference prices the full first-hop output;
+`second.output` estimates delivery from the fixed intermediate spend. The first minimum funds
 the second hop; the final minimum uses one end-to-end tolerance. Execute both
 hops atomically with those minima. Excess intermediate tokens remain in the
 wallet. `SwapRouteMinimumError` identifies dust or an unsatisfied route minimum;

@@ -43,6 +43,7 @@ describe("two-pool route", () => {
         input: result.first.output,
         slippageBps: 50
       })
+      expect(result.referenceOutput).toEqual(expected.output)
       expect(result.second.minimumOutput).toEqual(expected.minimumOutput)
       expect(
         BigInt(Asset.from(result.second.output.quantity).units.toString())
@@ -56,6 +57,7 @@ describe("two-pool route", () => {
   )
   test("zero tolerance spends all first-hop output with no remainder", () => {
     const result = quoteSwapRoute({ ...options(), slippageBps: 0 })
+    expect(result.referenceOutput).toEqual(result.second.output)
     expect(result.intermediate).toEqual(result.first.output)
     expect(result.second.minimumOutput).toEqual(result.second.output)
     expect(result.remainder.quantity).toBe("0.000000000 WIRE")
