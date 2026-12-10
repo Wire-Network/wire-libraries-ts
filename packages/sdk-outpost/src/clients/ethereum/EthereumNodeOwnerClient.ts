@@ -10,6 +10,7 @@ import {
   hexlify,
   type BigNumberish,
   type BytesLike,
+  type ContractTransactionResponse,
   type EventLog,
   type Log,
   type Provider,
@@ -112,6 +113,22 @@ export interface EthereumNodeOwnerCommitSubmission {
   committed: EthereumNodeCommittedEvent
 }
 
+export enum EthereumNodeCommitStatus {
+  Unknown = 0,
+  Pending = 1,
+  Accepted = 2,
+  Rejected = 3,
+  Refunded = 4
+}
+
+export interface EthereumTrackedNodeCommit {
+  depositor: string
+  tokenContractAddress: string
+  tokenId: EthereumNodeOwnerTier
+  status: EthereumNodeCommitStatus
+  wireAccountName: string
+}
+
 /** Node-owner slot reads, approval, and registration for one verified outpost. */
 export class EthereumNodeOwnerClient {
   /** Bind node-owner operations to a generated BAR contract. */
@@ -119,6 +136,44 @@ export class EthereumNodeOwnerClient {
     private readonly bar: BAR,
     private readonly connection: Provider | Signer
   ) {}
+
+  /** Whether this deployed BAR accepts per-commit tracked registrations. */
+  async trackedRegistrationEnabled(): Promise<boolean> {
+    return (
+      this.bar.interface.hasFunction("trackedNodeCommits") &&
+      (await this.bar.getFunction("trackedNodeCommits").staticCall())
+    )
+  }
+
+  /** Read a single tracked commit, including the address entitled to its refund. */
+  async trackedCommit(
+    commitId: string
+  ): Promise<EthereumTrackedNodeCommit | null> {
+    const [depositor, tokenContractAddress, tier, state, wireAccountName] =
+      await this.bar.getFunction("nodeCommits").staticCall(commitId)
+    const status = Number(state)
+    if (status === EthereumNodeCommitStatus.Unknown) return null
+    if (
+      status < EthereumNodeCommitStatus.Pending ||
+      status > EthereumNodeCommitStatus.Refunded
+    )
+      throw new Error("BAR returned an unknown tracked commit status.")
+    return {
+      depositor: getAddress(depositor),
+      tokenContractAddress: getAddress(tokenContractAddress),
+      tokenId: EthereumNodeOwnerClient.nodeOwnerTier(tier),
+      status,
+      wireAccountName
+    }
+  }
+
+  /** Request BAR to refund exactly one rejected commit to its recorded depositor. */
+  async refundTrackedCommit(
+    commitId: string
+  ): Promise<ContractTransactionResponse> {
+    this.assertSigner()
+    return this.bar.getFunction("refundNodeCommit").send(commitId)
+  }
 
   /** Resolve the governance-configured canonical WireNodes contract. */
   async canonicalTokenContractAddress(): Promise<string> {
