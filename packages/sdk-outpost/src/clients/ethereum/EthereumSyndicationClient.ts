@@ -1,3 +1,4 @@
+import type { NativeDepositBudgetQuote } from "../../quotes/Types.js"
 import type { EthereumContractMap } from "./Types.js"
 import {
   computeAddress,
@@ -31,6 +32,7 @@ export interface EthereumSyndicationState {
   syndicationPaused: boolean
 }
 const CompressedPublicKeyLength = 33,
+  MaximumTokenAmount = (1n << 256n) - 1n,
   MaxDepotDecimals = 9
 
 /** User operations only; never bootstraps pools or claims Wire settlement. */
@@ -110,13 +112,36 @@ export class EthereumSyndicationClient {
 
   /** Estimate external liqETH minted, before share rounding. */
   async quoteDeposit(amount: bigint): Promise<bigint> {
-    if (amount <= 0n) throw new Error("Deposit amount must be positive")
+    if (
+      typeof amount !== "bigint" ||
+      amount <= 0n ||
+      amount > MaximumTokenAmount
+    )
+      throw new Error("Deposit amount must be a positive uint256")
     return (
       amount -
       ((await this.token.totalSupply()) === 0n
         ? 0n
         : await this.depositManager.procFee(amount))
     )
+  }
+
+  /**
+   * Quote an ETH budget through the existing deposit fee view. No wallet or
+   * signing is needed; mint/share rounding and execution gates remain separate.
+   */
+  async quoteDepositBudget(budget: bigint): Promise<NativeDepositBudgetQuote> {
+    const expectedLiquidAmount = await this.quoteDeposit(budget)
+    if (expectedLiquidAmount <= 0n || expectedLiquidAmount > budget)
+      throw new Error("Deposit fee must leave positive LIQ within the budget")
+    return {
+      budget,
+      depositAmount: budget,
+      protocolFee: budget - expectedLiquidAmount,
+      nativeDebit: budget,
+      expectedLiquidAmount,
+      unspentBudget: 0n
+    }
   }
 
   /** Submit one deposit; callers save the hash before waiting for confirmation. */

@@ -380,6 +380,14 @@ signing, simulate candidates and enforce the actual contract checks. OPP limits
 do not restrict depot-only swaps. Gas pricing and cross-chain execution are not
 included.
 
+### Reusable quote amounts and desyndication
+
+`getMinimumOutput(expectedNet, slippageBps)` floors one tolerance against exact
+`bigint` recipient units. `contracts.sysio.synd.quoteDesyndication({ config, request })`
+mirrors the generated `quotedesynd` request/result using a supplied policy row;
+fees and net are exact strings. Capacity, wallet links and execution remain separate.
+See the [shared quote composition guide](https://github.com/Wire-Network/wire-libraries-ts/blob/master/packages/sdk-outpost/docs/swap-quotes.md).
+
 ### Pool pricing and valuation
 
 `contracts.sysio.swap.getPoolValuation` derives spot rates, USD TVL and LP value

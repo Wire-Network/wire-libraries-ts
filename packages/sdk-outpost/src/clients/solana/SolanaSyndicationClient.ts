@@ -1,3 +1,4 @@
+import type { NativeDepositBudgetQuote } from "../../quotes/Types.js"
 import { SolanaSeeds as Seed, solanaProgramAddress } from "./Addresses.js"
 import { BN } from "./AnchorCompat.js"
 import {
@@ -41,6 +42,28 @@ export interface SolanaDepositQuote {
   fee: bigint
   /** Requested amount plus the protocol fee. */
   totalDebit: bigint
+}
+
+/** Validate the producer's native amount domain before reads or arithmetic. */
+function assertDepositAmount(amount: bigint): void {
+  if (typeof amount !== "bigint" || amount <= 0n || amount > MaximumTokenAmount)
+    throw new Error("Deposit amount must be a positive u64")
+}
+
+/** Shared producer-parity fee calculation for principal and budget quotes. */
+function quoteDepositAtRate(amount: bigint, rate: bigint): SolanaDepositQuote {
+  const numerator = rate * amount,
+    fee = (numerator + DepositFeeScale - 1n) / DepositFeeScale,
+    totalDebit = amount + fee
+  if (
+    rate < 0n ||
+    numerator > MaximumFeeNumerator ||
+    totalDebit > MaximumTokenAmount
+  )
+    throw new Error(
+      "Deposit including the protocol fee exceeds the contract limit"
+    )
+  return { amount, fee, totalDebit }
 }
 
 /** Deployed companion programs selected alongside the verified core program. */
@@ -220,10 +243,8 @@ export class SolanaSyndicationClient {
     }
   }
 
-  /** Quote the current contract fee using its five-entry circular pay-rate average and ceiling rounding. */
-  async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
-    if (amount <= 0n || amount > MaximumTokenAmount)
-      throw new Error("Deposit amount must be a positive u64")
+  /** Read the producer's five-entry circular pay-rate average and fee multiplier once. */
+  private async depositFeeRate(): Promise<bigint> {
     const [config, history] = await Promise.all([
         this.program.account.globalConfig.fetch(
           this.coreAddress(Seed.globalConfig)
@@ -251,15 +272,35 @@ export class SolanaSyndicationClient {
           : (rates.reduce((sum, rate) => sum + rate, 0n) +
               BigInt(rates.length) -
               1n) /
-            BigInt(rates.length),
-      numerator = average * BigInt(config.depositFeeMultiplier) * amount,
-      fee = (numerator + DepositFeeScale - 1n) / DepositFeeScale,
-      totalDebit = amount + fee
-    if (numerator > MaximumFeeNumerator || totalDebit > MaximumTokenAmount)
-      throw new Error(
-        "Deposit including the protocol fee exceeds the contract limit"
-      )
-    return { amount, fee, totalDebit }
+            BigInt(rates.length)
+    return average * BigInt(config.depositFeeMultiplier)
+  }
+
+  /** Quote the current contract fee using its five-entry circular average and ceiling rounding. */
+  async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
+    assertDepositAmount(amount)
+    return quoteDepositAtRate(amount, await this.depositFeeRate())
+  }
+
+  /**
+   * Find the largest principal whose fee-inclusive debit fits this SOL budget.
+   * Uses one fee-state read and exact inversion, not repeated RPC/binary search.
+   * Unused budget stays in the wallet; gas, rent and mint rounding are separate.
+   */
+  async quoteDepositBudget(budget: bigint): Promise<NativeDepositBudgetQuote> {
+    assertDepositAmount(budget)
+    const rate = await this.depositFeeRate(),
+      amount = (budget * DepositFeeScale) / (DepositFeeScale + rate)
+    assertDepositAmount(amount)
+    const quote = quoteDepositAtRate(amount, rate)
+    return {
+      budget,
+      depositAmount: amount,
+      protocolFee: quote.fee,
+      nativeDebit: quote.totalDebit,
+      expectedLiquidAmount: amount,
+      unspentBudget: budget - quote.totalDebit
+    }
   }
 
   /** Build one native deposit after rechecking its protocol fee; the caller owns signing/confirmation. */

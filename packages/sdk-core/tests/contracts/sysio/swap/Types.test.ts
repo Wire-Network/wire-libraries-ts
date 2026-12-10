@@ -12,6 +12,11 @@ test.each(["cjs", "esm"])(
     import type { SwapRouteQuoteOptions } from "../../../../lib/${format}/contracts/sysio/swap/Route.js"
     import { getSyndicationAllowance } from "../../../../lib/${format}/contracts/sysio/synd/Capacity.js"
     import type { SyndicationAllowanceOptions } from "../../../../lib/${format}/contracts/sysio/synd/Capacity.js"
+    import { getMinimumOutput, contracts } from "../../../../lib/${format}/index.js"
+    declare const desyndication: contracts.sysio.synd.DesyndicationQuoteOptions
+    const fee: string = contracts.sysio.synd.quoteDesyndication(desyndication).fee
+    const net: string = contracts.sysio.synd.quoteDesyndication(desyndication).net
+    const finalMinimum: bigint = getMinimumOutput(BigInt(net), 100)
     declare const route: SwapRouteQuoteOptions
     declare const allowance: SyndicationAllowanceOptions
     const minimum: string = quoteSwapRoute(route).second.minimumOutput.quantity

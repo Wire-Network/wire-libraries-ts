@@ -15,7 +15,7 @@ import { type SolanaSyndicationState } from "@wireio/sdk-outpost"
 import { SolanaSyndicationClient } from "@wireio/sdk-outpost/clients/solana/SolanaSyndicationClient"
 
 /** Build real producer-IDL instructions against an in-memory readiness fixture. */
-function fixture(mockRead = true) {
+function fixture(mockRead = true, depositFeeMultiplier = 2) {
   const wallet = new Wallet(Keypair.generate()),
     provider = new AnchorProvider(
       new Connection("https://example.invalid"),
@@ -43,7 +43,7 @@ function fixture(mockRead = true) {
   const globalConfig = program.account.globalConfig,
     payRateHistory = program.account.payRateHistory,
     config = jest.spyOn(globalConfig, "fetch").mockResolvedValue({
-      depositFeeMultiplier: 2
+      depositFeeMultiplier
     } as Awaited<ReturnType<typeof globalConfig.fetch>>),
     history = jest.spyOn(payRateHistory, "fetch").mockResolvedValue({
       currentIndex: 0,
@@ -113,6 +113,148 @@ describe("Solana syndication", () => {
     await expect(client.quoteDeposit(1n)).rejects.toThrow(
       "Pay-rate RPC unavailable"
     )
+  })
+
+  it("inverts one fee observation to fit the budget with ceiling-rounded fees", async () => {
+    const { client, config, history } = fixture(true, 1)
+    history.mockResolvedValue({
+      currentIndex: 0,
+      totalEntriesAdded: new BN(0),
+      maxEntries: 1,
+      entries: [{ timestamp: new BN(0), scaledRate: new BN("100000000000") }],
+      bump: 0
+    })
+    await expect(client.quoteDepositBudget(100n)).resolves.toEqual({
+      budget: 100n,
+      depositAmount: 90n,
+      protocolFee: 9n,
+      nativeDebit: 99n,
+      expectedLiquidAmount: 90n,
+      unspentBudget: 1n
+    })
+    expect(config).toHaveBeenCalledTimes(1)
+    expect(history).toHaveBeenCalledTimes(1)
+    expect(client.read).not.toHaveBeenCalled()
+    expect((await client.quoteDeposit(91n)).totalDebit).toBe(101n)
+    // Exhaustively check maximality against the existing principal quote path.
+    await Promise.all(
+      Array.from({ length: 80 }, async (_, index) => {
+        const budget = BigInt(index + 2),
+          result = await client.quoteDepositBudget(budget)
+        expect(result.nativeDebit).toBeLessThanOrEqual(budget)
+        expect(
+          (await client.quoteDeposit(result.depositAmount + 1n)).totalDebit
+        ).toBeGreaterThan(budget)
+        expect(result.nativeDebit + result.unspentBudget).toBe(budget)
+      })
+    )
+  })
+
+  it.each([
+    [1_000_000_000_002n, 1_000_000_000_000n, 1n, 1n],
+    [1_000_000_000_003n, 1_000_000_000_001n, 2n, 0n]
+  ])(
+    "preserves the ceiling-fee boundary for a %s budget",
+    async (budget, principal, fee, remainder) => {
+      const { client, history } = fixture(true, 1)
+      history.mockResolvedValue({
+        currentIndex: 0,
+        totalEntriesAdded: new BN(0),
+        maxEntries: 1,
+        entries: [{ timestamp: new BN(0), scaledRate: new BN(1) }],
+        bump: 0
+      })
+      await expect(client.quoteDepositBudget(budget)).resolves.toEqual({
+        budget,
+        depositAmount: principal,
+        protocolFee: fee,
+        nativeDebit: principal + fee,
+        expectedLiquidAmount: principal,
+        unspentBudget: remainder
+      })
+    }
+  )
+
+  it("uses current fee state for each budget request without an internal quote cache", async () => {
+    const { client, config, history } = fixture(true, 1)
+    await expect(client.quoteDepositBudget(100n)).resolves.toMatchObject({
+      depositAmount: 100n,
+      protocolFee: 0n
+    })
+    history.mockResolvedValue({
+      currentIndex: 0,
+      totalEntriesAdded: new BN(0),
+      maxEntries: 1,
+      entries: [{ timestamp: new BN(0), scaledRate: new BN("100000000000") }],
+      bump: 0
+    })
+    await expect(client.quoteDepositBudget(100n)).resolves.toMatchObject({
+      depositAmount: 90n,
+      protocolFee: 9n
+    })
+    config.mockResolvedValue({
+      depositFeeMultiplier: 2
+    } as Parameters<typeof config.mockResolvedValue>[0])
+    await expect(client.quoteDepositBudget(100n)).resolves.toMatchObject({
+      depositAmount: 83n,
+      protocolFee: 17n,
+      unspentBudget: 0n
+    })
+    expect(config).toHaveBeenCalledTimes(3)
+    expect(history).toHaveBeenCalledTimes(3)
+    expect(client.read).not.toHaveBeenCalled()
+  })
+
+  it("preserves a fee-free u64 budget and rejects dust, invalid budgets and read failures", async () => {
+    const { client, history } = fixture(),
+      maximum = (1n << 64n) - 1n
+    expect(await client.quoteDepositBudget(maximum)).toEqual({
+      budget: maximum,
+      depositAmount: maximum,
+      protocolFee: 0n,
+      nativeDebit: maximum,
+      expectedLiquidAmount: maximum,
+      unspentBudget: 0n
+    })
+    await expect(client.quoteDepositBudget(maximum + 1n)).rejects.toThrow(
+      "positive u64"
+    )
+    await expect(client.quoteDepositBudget(0n)).rejects.toThrow("positive u64")
+    history.mockResolvedValueOnce({
+      currentIndex: 0,
+      totalEntriesAdded: new BN(0),
+      maxEntries: 1,
+      entries: [{ timestamp: new BN(0), scaledRate: new BN(1) }],
+      bump: 0
+    })
+    await expect(client.quoteDepositBudget(1n)).rejects.toThrow("positive u64")
+    history.mockRejectedValueOnce(new Error("Pay-rate RPC unavailable"))
+    await expect(client.quoteDepositBudget(100n)).rejects.toThrow(
+      "Pay-rate RPC unavailable"
+    )
+  })
+
+  it("keeps a high-fee budget within the producer's total-debit u64 limit", async () => {
+    const { client, history } = fixture(true, 65535),
+      maximum = (1n << 64n) - 1n
+    history.mockResolvedValue({
+      currentIndex: 0,
+      totalEntriesAdded: new BN(0),
+      maxEntries: 1,
+      entries: [
+        { timestamp: new BN(0), scaledRate: new BN(maximum.toString()) }
+      ],
+      bump: 0
+    })
+    const result = await client.quoteDepositBudget(maximum)
+    expect(result.nativeDebit).toBeLessThanOrEqual(maximum)
+    expect(result.depositAmount).toBeGreaterThan(0n)
+    await expect(
+      client.quoteDeposit(result.depositAmount)
+    ).resolves.toMatchObject({ totalDebit: result.nativeDebit })
+    await expect(
+      client.quoteDeposit(result.depositAmount + 1n)
+    ).rejects.toThrow("contract limit")
   })
 
   it("rejects deposits whose protocol fee consumes the remaining wallet balance", async () => {
