@@ -29,7 +29,8 @@
   "files": [
     "lib/cjs",
     "lib/esm",
-    "README.md"
+    "README.md",
+    "docs/swap-quotes.md"
   ],
   "types": "lib/esm/index.d.ts",
   "main": "lib/cjs/index.js",

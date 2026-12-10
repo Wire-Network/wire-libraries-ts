@@ -88,6 +88,11 @@ underwriting using platform capability evidence.
 - Solana: `read(user)`, `quoteDeposit(amount)`, `deposit(user, amount, uniqueU32Seed)`, and `syndicate(user, amount)` return exact balances or unsigned transactions. The quote returns `amount`, `fee` and `totalDebit` in lamports using the current pay-rate history and fee multiplier. The protocol fee is added to the amount; transaction fees and account rent are additional. Deposit rechecks affordability, but the contract does not bind execution to a quoted fee. The caller adds a recent blockhash, signs and persists the signature before broadcasting. `read` exposes `minimumSyndication`: the current on-chain minimum, or one positive base unit for legacy Testnet, which has no dust floor. Syndication rechecks that floor, PostLaunch and configured LIQSOL mint/precision; it never creates a legacy prelaunch position.
 - Profiles opt into Ethereum `DepositManager`, `LiqEthToken`, `SyndicationPool` identities and Solana `liqsol.tokenProgramAddress` / `transferHookProgramAddress`. Missing identities disable this capability without changing existing profiles. Solana companion addresses are checked against the derived mint and executable accounts; the existing verifier authenticates the core program binary, not companion binaries.
 
+Both clients also expose `syndication.quoteDepositBudget(budget)` with the same
+`NativeDepositBudgetQuote` result. It fits the native debit to a budget while
+preserving ETH fee deduction and SOL fee-on-top behavior; gas/rent and execution
+readiness stay separate. See [quote helpers and the draft provider response](docs/swap-quotes.md).
+
 Source confirmation does not prove shadow LIQ is spendable on Wire. Applications must separately check the linked Wire account, relay/bond release and its `sysio.liq` balance. No administrator bootstrap, automatic approval, faucet or collateral deposit is performed by these helpers.
 
 ## Solana native withdrawals

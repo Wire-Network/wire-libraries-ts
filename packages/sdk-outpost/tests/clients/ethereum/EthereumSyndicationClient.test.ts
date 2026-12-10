@@ -57,6 +57,49 @@ describe("Ethereum syndication", () => {
     await expect(client.quoteDeposit(20n)).resolves.toBe(18n)
   })
 
+  it("quotes a native budget without wallet reads, approvals or transactions", async () => {
+    const { client, token, deposit, pool } = fixture(),
+      read = jest.spyOn(client, "read")
+    await expect(client.quoteDepositBudget(20n)).resolves.toEqual({
+      budget: 20n,
+      depositAmount: 20n,
+      protocolFee: 2n,
+      nativeDebit: 20n,
+      expectedLiquidAmount: 18n,
+      unspentBudget: 0n
+    })
+    token.totalSupply.mockResolvedValueOnce(0n)
+    expect((await client.quoteDepositBudget(20n)).protocolFee).toBe(0n)
+    expect(read).not.toHaveBeenCalled()
+    expect(deposit.deposit).not.toHaveBeenCalled()
+    expect(token.approve).not.toHaveBeenCalled()
+    expect(pool.syndicate).not.toHaveBeenCalled()
+    await expect(client.quoteDepositBudget(0n)).rejects.toThrow("positive")
+    deposit.procFee.mockResolvedValueOnce(20n)
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow("positive LIQ")
+    deposit.procFee.mockRejectedValueOnce(new Error("Fee RPC unavailable"))
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
+      "Fee RPC unavailable"
+    )
+  })
+
+  it("keeps budget quotes exact beyond number precision and rejects invalid native units", async () => {
+    const { client } = fixture(),
+      amount = 9007199254740993n
+    expect((await client.quoteDepositBudget(amount)).expectedLiquidAmount).toBe(
+      9007199254740991n
+    )
+    await expect(client.quoteDepositBudget(1n << 256n)).rejects.toThrow(
+      "positive uint256"
+    )
+    await expect(client.quoteDepositBudget(-1n)).rejects.toThrow(
+      "positive uint256"
+    )
+    await expect(
+      client.quoteDepositBudget(1 as unknown as bigint)
+    ).rejects.toThrow("positive uint256")
+  })
+
   it("rejects invalid deposits and mismatched token custody before sending", async () => {
     const { client, deposit, pool } = fixture()
     for (const amount of [0n, 9n, 200n])

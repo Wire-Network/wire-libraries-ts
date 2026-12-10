@@ -1,3 +1,5 @@
+import { QuoteBasisPoints } from "../../../quotes/Slippage.js"
+export { assertQuoteTolerance } from "../../../quotes/Slippage.js"
 import { Asset } from "../../../chain/Asset.js"
 import type { ExtendedAsset } from "../../../types/SysioContractTypes.js"
 import type { SwapPoolSnapshot } from "./Types.js"
@@ -5,7 +7,7 @@ import type { SwapPoolSnapshot } from "./Types.js"
 /** Arithmetic constants pinned to sysio.swap and shadow_yield.hpp. */
 export namespace SwapQuoteConstants {
   /** Basis-point denominator for the pool fee and caller's output tolerance. */
-  export const FeeDenominator = 10_000n
+  export const FeeDenominator = QuoteBasisPoints
   /** Smallest fee charged by a nonzero fee rate, in output units. */
   export const MinimumFee = 1n
   /** Cumulative WIRE-per-shadow-unit index scale. */
@@ -77,16 +79,6 @@ export function accruedPoolYield(options: SwapPoolSnapshot): bigint {
     throw new Error("Accrued yield exceeds the pool asset range")
   }
   return accrued
-}
-
-/** Validate explicit basis-point tolerance shared by swap and LP estimates. */
-export function assertQuoteTolerance(value: number): void {
-  if (
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value >= Number(SwapQuoteConstants.FeeDenominator)
-  )
-    throw new Error("Invalid quote tolerance")
 }
 
 /** Render exact nonnegative base units in a pool leg's issuing contract/precision. */
