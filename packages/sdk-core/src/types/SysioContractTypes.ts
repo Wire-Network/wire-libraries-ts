@@ -882,18 +882,6 @@ export interface SysioCounclFlightVoteType {
   v3: boolean
 }
 
-/** sysio.councl::governance_key (type) */
-export interface SysioCounclGovernanceKeyType {
-  owner: string
-  key: string
-  nonce: number | string
-}
-
-/** sysio.councl::governance_key_id (type) */
-export interface SysioCounclGovernanceKeyIdType {
-  owner: number | string
-}
-
 /** sysio.councl::index_key (type) */
 export interface SysioCounclIndexKeyType {
   idx: number | string
@@ -932,14 +920,6 @@ export interface SysioCounclRmcandidateAction {
 export interface SysioCounclRosterRowType {
   idx: number | string
   owner: string
-}
-
-/** sysio.councl::setnodegov (action) */
-export interface SysioCounclSetnodegovAction {
-  owner: string
-  key: string
-  proof: string
-  nonce: number | string
 }
 
 /** sysio.councl::settle (action) */
@@ -1005,7 +985,6 @@ export interface SysioCounclContract {
     repcandidate: SysioCounclRepcandidateAction
     reset: SysioCounclResetAction
     rmcandidate: SysioCounclRmcandidateAction
-    setnodegov: SysioCounclSetnodegovAction
     settle: SysioCounclSettleAction
     startinit: SysioCounclStartinitAction
     stir: SysioCounclStirAction
@@ -1018,7 +997,6 @@ export interface SysioCounclContract {
     config: SysioCounclConfigStateType
     council: SysioCounclCouncilRowType
     flights: SysioCounclFlightRowType
-    nodegovkeys: SysioCounclGovernanceKeyType
     roster: SysioCounclRosterRowType
     state: SysioCounclElectionStateType
     tier2: SysioCounclTier2RowType
@@ -2498,18 +2476,6 @@ export interface SysioRoaNewuserAction {
   pubkey: string
 }
 
-/** sysio.roa::node_auth_key (type) */
-export interface SysioRoaNodeAuthKeyType {
-  hash: string
-  owner: string
-  key: string
-}
-
-/** sysio.roa::node_key_hash (type) */
-export interface SysioRoaNodeKeyHashType {
-  hash: string
-}
-
 /** sysio.roa::node_result (type) */
 export interface SysioRoaNodeResultType {
   sequence: number | string
@@ -2697,7 +2663,6 @@ export interface SysioRoaContract {
   }
   tables: {
     acctlimcfg: SysioRoaAccountLimitConfigType
-    nodeauthkeys: SysioRoaNodeAuthKeyType
     nodeownerreg: SysioRoaNodeownerregType
     nodeowners: SysioRoaNodeownersType
     noderesults: SysioRoaNodeResultType
@@ -4972,7 +4937,6 @@ export const SysioContractDefinitions: {
       "repcandidate",
       "reset",
       "rmcandidate",
-      "setnodegov",
       "settle",
       "startinit",
       "stir",
@@ -4985,7 +4949,6 @@ export const SysioContractDefinitions: {
       "config",
       "council",
       "flights",
-      "nodegovkeys",
       "roster",
       "state",
       "tier2",
@@ -5245,7 +5208,6 @@ export const SysioContractDefinitions: {
     ],
     tables: [
       "acctlimcfg",
-      "nodeauthkeys",
       "nodeownerreg",
       "nodeowners",
       "noderesults",

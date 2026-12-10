@@ -287,34 +287,6 @@
             ]
         },
         {
-            "name": "governance_key",
-            "base": "",
-            "fields": [
-                {
-                    "name": "owner",
-                    "type": "name"
-                },
-                {
-                    "name": "key",
-                    "type": "public_key"
-                },
-                {
-                    "name": "nonce",
-                    "type": "uint64"
-                }
-            ]
-        },
-        {
-            "name": "governance_key_id",
-            "base": "",
-            "fields": [
-                {
-                    "name": "owner",
-                    "type": "uint64"
-                }
-            ]
-        },
-        {
             "name": "index_key",
             "base": "",
             "fields": [
@@ -404,28 +376,6 @@
                 {
                     "name": "owner",
                     "type": "name"
-                }
-            ]
-        },
-        {
-            "name": "setnodegov",
-            "base": "",
-            "fields": [
-                {
-                    "name": "owner",
-                    "type": "name"
-                },
-                {
-                    "name": "key",
-                    "type": "public_key"
-                },
-                {
-                    "name": "proof",
-                    "type": "signature"
-                },
-                {
-                    "name": "nonce",
-                    "type": "uint64"
                 }
             ]
         },
@@ -599,11 +549,6 @@
             "ricardian_contract": "---\nspec_version: \"0.2.0\"\ntitle: Remove Council Candidate\nsummary: 'Remove candidate {{nowrap account}} before the election starts.'\n---\n\nThe contract owner removes {{account}} from the candidate pool. Allowed only while registration is open."
         },
         {
-            "name": "setnodegov",
-            "type": "setnodegov",
-            "ricardian_contract": ""
-        },
-        {
             "name": "settle",
             "type": "settle",
             "ricardian_contract": "---\nspec_version: \"0.2.0\"\ntitle: Advance the Council Round\nsummary: '{{nowrap caller}} advances bounded election work.'\n---\n\nAuthenticated {{caller}} advances election {{election_gen}}, round {{round_id}}, processing at most {{max_steps}} seats (1–21) in the persisted original order. After nominations expire, generation freezes one seed; voting opens only after all flights are finalized. After the shared voting deadline, tabulation processes each seat through T1, T2, T3 and A, B, C, immediately excluding elected members from later seats. A subsequent continuation starts fresh nominations, tallies, and ballot counters for every vacancy while retaining winners and snapshots. Rounds repeat until all 21 seats are filled; there is no manual assignment fallback. The call that fills the last seat replaces the active authority of sysio.cncl with the 21 members at a threshold of 15. Stale identities fail. Exact deadlines do not trigger settlement. This action also contributes public entropy."
@@ -669,14 +614,6 @@
             "key_names": ["scope","idx"],
             "key_types": ["name","uint64"],
             "table_id": 10538
-        },
-        {
-            "name": "nodegovkeys",
-            "type": "governance_key",
-            "index_type": "i64",
-            "key_names": ["owner"],
-            "key_types": ["uint64"],
-            "table_id": 23300
         },
         {
             "name": "roster",
