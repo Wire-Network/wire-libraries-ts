@@ -1674,6 +1674,12 @@ export interface SysioMsgchMessageEntryType {
   processed_at: string
 }
 
+/** sysio.msgch::node_reply_cursor (type) */
+export interface SysioMsgchNodeReplyCursorType {
+  id: number | string
+  next: number | string
+}
+
 /** sysio.msgch::outbound_envelope (type) */
 export interface SysioMsgchOutboundEnvelopeType {
   id: number | string
@@ -1777,7 +1783,7 @@ export interface SysioMsgchContract {
     envelopes: SysioMsgchEnvelopeEntryType
     envlog: SysioMsgchEnvelopeLogEntryType
     messages: SysioMsgchMessageEntryType
-    nodereplycur: SysioMsgchAttSeqEntryType
+    nodereplycur: SysioMsgchNodeReplyCursorType
     outenvelopes: SysioMsgchOutboundEnvelopeType
     outpcons: SysioMsgchOutpostConsensusEntryType
     outqueue: SysioMsgchOutboundQueueEntryType
@@ -2410,6 +2416,19 @@ export interface SysioOpregContract {
 
 // ── sysio.roa ──
 
+/** sysio.roa::reject_reason (enum, int32) */
+export enum SysioRoaRejectReason {
+  NODE_OWNER_REJECT_REASON_NONE = 0,
+  NODE_OWNER_REJECT_REASON_NAME_INVALID = 1,
+  NODE_OWNER_REJECT_REASON_OWNER_NOT_ACCOUNT = 2,
+  NODE_OWNER_REJECT_REASON_ACCOUNT_KEY_MISMATCH = 3,
+  NODE_OWNER_REJECT_REASON_DUPLICATE = 4,
+  NODE_OWNER_REJECT_REASON_LINK_KEY_MISMATCH = 5,
+  NODE_OWNER_REJECT_REASON_TIER_CAP_REACHED = 6,
+  NODE_OWNER_REJECT_REASON_ACCOUNT_EXISTS = 7,
+  NODE_OWNER_REJECT_REASON_INVALID_COMMIT = 9
+}
+
 /** sysio.roa::account_limit_config (type) */
 export interface SysioRoaAccountLimitConfigType {
   default_limit: number | string
@@ -2482,7 +2501,7 @@ export interface SysioRoaNodeResultType {
   commit_id: string
   owner: string
   tier: number
-  reason: number
+  reason: SysioRoaRejectReason | keyof typeof SysioRoaRejectReason
 }
 
 /** sysio.roa::node_result_key (type) */
