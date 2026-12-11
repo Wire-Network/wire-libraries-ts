@@ -137,7 +137,6 @@ export interface SysioBiosBlockchainParametersType {
   max_transaction_cpu_usage: number
   min_transaction_cpu_usage: number
   max_transaction_lifetime: number
-  max_transaction_delay: number
   max_inline_action_size: number
   max_inline_action_depth: number
   max_authority_depth: number
@@ -3517,7 +3516,6 @@ export interface SysioSystemBlockchainParametersType {
   max_transaction_cpu_usage: number
   min_transaction_cpu_usage: number
   max_transaction_lifetime: number
-  max_transaction_delay: number
   max_inline_action_size: number
   max_inline_action_depth: number
   max_authority_depth: number
