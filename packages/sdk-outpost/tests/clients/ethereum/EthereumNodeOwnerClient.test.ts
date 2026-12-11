@@ -12,6 +12,7 @@ import {
 } from "ethers"
 
 import {
+  EthereumNodeCommitStatus,
   EthereumNodeOwnerClient,
   EthereumNodeOwnerTier,
   type EthereumNodeOwnerCommitRequest
@@ -193,10 +194,7 @@ describe("EthereumNodeOwnerClient", () => {
 
   it("rejects provider-only writes and depositor keys from another signer", async () => {
     const { wallet, bar } = contractFixtures(),
-      providerClient = new EthereumNodeOwnerClient(
-        bar,
-        new JsonRpcProvider()
-      ),
+      providerClient = new EthereumNodeOwnerClient(bar, new JsonRpcProvider()),
       signerClient = new EthereumNodeOwnerClient(bar, wallet),
       otherWallet = Wallet.createRandom(),
       request = {
@@ -289,5 +287,42 @@ describe("EthereumNodeOwnerClient", () => {
     await expect(
       new EthereumNodeOwnerClient(bar, wallet).canonicalTokenContractAddress()
     ).rejects.toThrow("no canonical WireNodes contract")
+  })
+})
+
+describe("tracked BAR commitments", () => {
+  test("reads and refunds the exact rejected commitment", async () => {
+    const signer = new Wallet(TestPrivateKey)
+    const staticCall = jest.fn(async () => [
+      signer.address,
+      TokenContractAddress,
+      2n,
+      3n,
+      WireAccountName
+    ])
+    const send = jest.fn(async () => transactionFixture(CommitTransactionHash))
+    const getFunction = jest
+      .fn()
+      .mockImplementation((name: string) =>
+        name === "nodeCommits" ? { staticCall } : { send }
+      )
+    const client = new EthereumNodeOwnerClient(
+      { getFunction } as unknown as BAR,
+      signer
+    )
+    const commitId = `0x${"44".repeat(32)}`
+    expect(await client.trackedCommit(commitId)).toEqual({
+      depositor: signer.address,
+      tokenContractAddress: TokenContractAddress,
+      tokenId: EthereumNodeOwnerTier.T2,
+      status: EthereumNodeCommitStatus.Rejected,
+      wireAccountName: WireAccountName
+    })
+    expect(staticCall).toHaveBeenCalledWith(commitId)
+    expect(await client.refundTrackedCommit(commitId)).toMatchObject({
+      hash: CommitTransactionHash
+    })
+    expect(getFunction).toHaveBeenCalledWith("refundNodeCommit")
+    expect(send).toHaveBeenCalledWith(commitId)
   })
 })

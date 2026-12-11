@@ -16,6 +16,7 @@ import { getSysioContract, type SysioContractClient } from "../Client.js"
 
 import { buildCreateLinkAction } from "./Actions.js"
 import {
+  AUTHEX_FUNDING_BY_ADDRESS_INDEX,
   AUTHEX_LINKS_BY_NAME_INDEX,
   AUTHEX_LINKS_BY_PUBLIC_KEY_INDEX,
   DEFAULT_AUTHEX_CONTRACT
@@ -109,7 +110,12 @@ export class AuthexClient {
   async createLink(
     options: CreateLinkWithSignerOptions
   ): Promise<CreateLinkActionResult> {
-    const proof = await signCreateLink(options),
+    const { chain_id: wireChainId } = await this.client.v1.chain.get_info()
+    if (options.wireChainId !== undefined && !wireChainId.equals(options.wireChainId)) {
+      throw new Error("Wire RPC identity does not match the selected network.")
+    }
+
+    const proof = await signCreateLink({ ...options, wireChainId }),
       action = this.buildCreateLinkAction({
         account: proof.account,
         chainKind: proof.chainKind,
@@ -172,7 +178,73 @@ export class AuthexClient {
     )
   }
 
-  /** Reads the first link matching an external public key using the `bypubkey` index. */
+  /** Reads the permanent funding account for an Ethereum address. */
+  async getEthereumFundingAccount(address: string): Promise<string | null> {
+    return (await this.getEthereumFundingRow(address))?.account ?? null
+  }
+
+  /** Reads every WIRE account linked to this Ethereum address. */
+  async getLinksByEthereumAddress(
+    address: string
+  ): Promise<SysioContracts.SysioAuthexLinksSType[]> {
+    const funding = await this.getEthereumFundingRow(address)
+    return funding
+      ? this.getLinksByKeyHash(Checksum256.from(funding.pubkey_hash))
+      : []
+  }
+
+  /** Reads every WIRE account linked to an external public key. */
+  async getLinksByPublicKey(
+    publicKey: PublicKeyType
+  ): Promise<SysioContracts.SysioAuthexLinksSType[]> {
+    return this.getLinksByKeyHash(publicKeyHash(publicKey))
+  }
+
+  private async getEthereumFundingRow(address: string) {
+    const addressBytes = ethers.utils.arrayify(address)
+    if (addressBytes.length !== 20) {
+      throw new Error("Expected a 20-byte Ethereum address.")
+    }
+
+    const hash = Checksum256.hash(addressBytes)
+    const row = await this.contractClient.tables.funding.first<string>({
+      index_name: AUTHEX_FUNDING_BY_ADDRESS_INDEX,
+      lower_bound: jsonIndexBound(
+        AUTHEX_FUNDING_BY_ADDRESS_INDEX,
+        hash.toString()
+      )
+    })
+    return row && hash.equals(row.address_hash) ? row : null
+  }
+
+  private async getLinksByKeyHash(
+    hash: Checksum256
+  ): Promise<SysioContracts.SysioAuthexLinksSType[]> {
+    const rows: SysioContracts.SysioAuthexLinksSType[] = []
+    let lowerBound = jsonIndexBound(
+      AUTHEX_LINKS_BY_PUBLIC_KEY_INDEX,
+      hash.toString()
+    )
+
+    for (;;) {
+      const page = await this.contractClient.tables.links.query<string>({
+        index_name: AUTHEX_LINKS_BY_PUBLIC_KEY_INDEX,
+        lower_bound: lowerBound,
+        limit: 100
+      })
+      for (const row of page.rows) {
+        if (!hash.equals(publicKeyHash(row.pub_key))) return rows
+        rows.push(row)
+      }
+      if (!page.more) return rows
+      if (!page.next_key || page.next_key === lowerBound) {
+        throw new Error("AuthEx link query returned an invalid continuation.")
+      }
+      lowerBound = page.next_key
+    }
+  }
+
+  /** Reads the first matching link. Use the funding query for wallet-addressed credits. */
   async getLinkByPublicKey(
     publicKey: PublicKeyType
   ): Promise<SysioContracts.SysioAuthexLinksSType> {

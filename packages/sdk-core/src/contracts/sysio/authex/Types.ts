@@ -1,4 +1,5 @@
 import type { TransactionExtraOptions } from "../../../api/Types.js"
+import type { Checksum256Type } from "../../../chain/Checksum.js"
 import type { Action } from "../../../chain/Action.js"
 import type { NameType } from "../../../chain/Name.js"
 import type { PublicKeyType } from "../../../chain/PublicKey.js"
@@ -51,6 +52,8 @@ export interface PreparedCreateLink {
   publicKey: string
   /** Millisecond nonce used in the proof message. */
   nonce: number
+  /** WIRE genesis chain ID serialized into the proof. */
+  wireChainId: string
   /** Human-readable contract message that is hashed per chain. */
   message: string
   /** Byte payload that the external wallet must sign. */
@@ -59,6 +62,8 @@ export interface PreparedCreateLink {
 
 /** Options for preparing a create-link wallet proof. */
 export interface PrepareCreateLinkOptions {
+  /** Genesis chain ID of the WIRE deployment that will verify the proof. */
+  wireChainId: Checksum256Type
   /** Wire account being linked. */
   account: NameType
   /** External chain kind, currently EVM or SVM. */
@@ -78,8 +83,10 @@ export interface SignedCreateLinkProof extends PreparedCreateLink {
 /** Options for signing and building `sysio.authex::createlink`. */
 export interface CreateLinkWithSignerOptions extends Omit<
   PrepareCreateLinkOptions,
-  "publicKey"
+  "publicKey" | "wireChainId"
 > {
+  /** Expected WIRE chain ID, checked against the RPC before prompting the signer. */
+  wireChainId?: Checksum256Type
   /** Signer for the external wallet being linked. */
   signer: SignerProvider
   /** External-chain public key. Defaults to `signer.pubKey`. */

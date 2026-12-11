@@ -20,12 +20,16 @@ const {
   createLinkSignatureFromRaw,
   createLinkSigningPayload,
   prepareCreateLink,
-  signCreateLink
+  signCreateLink,
+  EvmWalletRole,
+  signEvmWalletRole
 } = contracts.sysio.authex
 
 const EVM = SysioAuthexChainkind.CHAIN_KIND_EVM,
   SVM = SysioAuthexChainkind.CHAIN_KIND_SVM,
   NONCE = 1_720_000_000_000,
+  WIRE_CHAIN_ID = "01".repeat(32),
+  OTHER_CHAIN_ID = "02".repeat(32),
   EVM_PRIVATE_KEY = `0x${"01".repeat(32)}`
 
 /** Creates the deterministic compressed EM public key used by the vectors. */
@@ -67,8 +71,8 @@ describe("AuthEx create-link signing", () => {
   test("builds the exact deployed create-link message", () => {
     const { publicKey } = ethereumFixture()
 
-    expect(buildCreateLinkMessage(publicKey, "alice", EVM, NONCE)).toBe(
-      `${publicKey.toString()}|alice|2|${NONCE}|createlink auth`
+    expect(buildCreateLinkMessage(publicKey, "alice", EVM, NONCE, WIRE_CHAIN_ID)).toBe(
+      `${publicKey.toString()}|alice|2|${NONCE}|${WIRE_CHAIN_ID}|createlink auth v2`
     )
   })
 
@@ -78,6 +82,7 @@ describe("AuthEx create-link signing", () => {
         account: "alice",
         chainKind: EVM,
         publicKey,
+        wireChainId: WIRE_CHAIN_ID,
         nonce: NONCE
       }),
       expectedDigest = arrayify(keccak256(toUtf8Bytes(prepared.message))),
@@ -98,6 +103,7 @@ describe("AuthEx create-link signing", () => {
         account: "alice",
         chainKind: SVM,
         publicKey,
+        wireChainId: WIRE_CHAIN_ID,
         nonce: NONCE
       }),
       digest = arrayify(sha256(toUtf8Bytes(prepared.message))),
@@ -150,11 +156,78 @@ describe("AuthEx create-link signing", () => {
         account: "alice",
         chainKind: EVM,
         signer,
+        wireChainId: WIRE_CHAIN_ID,
         nonce: NONCE
       })
 
     expect(signer.sign).toHaveBeenCalledWith(proof.signingPayload)
     expect(proof.signature).toMatch(/^SIG_EM_/)
     expect(proof.publicKey).toBe(publicKey.toString())
+  })
+})
+
+describe("Ethereum wallet role proofs", () => {
+  test("binds the proof to the contract, role, account, outpost, address and nonce", async () => {
+    const { signingKey, publicKey } = ethereumFixture()
+    const signer = {
+      pubKey: publicKey,
+      sign: jest.fn(async (payload: Uint8Array) =>
+        signEthereumPayload(signingKey, payload)
+      )
+    }
+    const args = {
+      wireChainId: WIRE_CHAIN_ID,
+      account: "alice",
+      chainCode: "ethereum",
+      signer,
+      nonce: NONCE
+    }
+    const payout = await signEvmWalletRole({
+      ...args,
+      role: EvmWalletRole.Payout
+    })
+    const operator = await signEvmWalletRole({
+      ...args,
+      role: EvmWalletRole.BatchOperator
+    })
+    const otherPayout = await signEvmWalletRole({
+      ...args,
+      wireChainId: OTHER_CHAIN_ID,
+      role: EvmWalletRole.Payout
+    })
+    const ethereumAddress = "1a642f0e3c3af545e7acbd38b07251b3990914f1"
+    expect(payout).toMatchObject({
+      account: "alice",
+      chainCode: "ETHEREUM",
+      address: ethereumAddress,
+      nonce: NONCE
+    })
+    const independentPayload = arrayify(
+      keccak256(
+        toUtf8Bytes(
+          [
+            "WIRE Ethereum wallet proof v2",
+            WIRE_CHAIN_ID,
+            "sysio.synd",
+            "setevmpayout",
+            "alice",
+            "ETHEREUM",
+            ethereumAddress,
+            NONCE
+          ].join("|")
+        )
+      )
+    )
+    expect(signer.sign).toHaveBeenNthCalledWith(1, independentPayload)
+    expect(Signature.from(otherPayout.proof).verifyMessage(independentPayload, publicKey)).toBe(false)
+    expect(
+      Signature.from(payout.proof).verifyMessage(independentPayload, publicKey)
+    ).toBe(true)
+    expect(
+      Signature.from(operator.proof).verifyMessage(
+        independentPayload,
+        publicKey
+      )
+    ).toBe(false)
   })
 })

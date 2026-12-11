@@ -61,6 +61,18 @@ export interface SysioAuthexCreatelinkAction {
   nonce: number | string
 }
 
+/** sysio.authex::funding_key (type) */
+export interface SysioAuthexFundingKeyType {
+  pubkey_hash: string
+}
+
+/** sysio.authex::funding_row (type) */
+export interface SysioAuthexFundingRowType {
+  pubkey_hash: string
+  address_hash: string
+  account: string
+}
+
 /** sysio.authex::links_key (type) */
 export interface SysioAuthexLinksKeyType {
   key: number | string
@@ -89,6 +101,7 @@ export interface SysioAuthexContract {
     recordlink: SysioAuthexRecordlinkAction
   }
   tables: {
+    funding: SysioAuthexFundingRowType
     links: SysioAuthexLinksSType
   }
 }
@@ -1514,6 +1527,8 @@ export enum SysioMsgchAttestationtype {
   ATTESTATION_TYPE_OPERATORS = 60947,
   ATTESTATION_TYPE_BATCH_OPERATOR_GROUPS = 60943,
   ATTESTATION_TYPE_NODE_OWNER_REG = 60949,
+  ATTESTATION_TYPE_NODE_OWNER_REG_V2 = 61000,
+  ATTESTATION_TYPE_NODE_OWNER_RESULT = 61001,
   ATTESTATION_TYPE_SYNDICATE_LIQ = 60963,
   ATTESTATION_TYPE_LIQ_YIELD = 60964,
   ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965
@@ -1659,6 +1674,12 @@ export interface SysioMsgchMessageEntryType {
   processed_at: string
 }
 
+/** sysio.msgch::node_reply_cursor (type) */
+export interface SysioMsgchNodeReplyCursorType {
+  id: number | string
+  next: number | string
+}
+
 /** sysio.msgch::outbound_envelope (type) */
 export interface SysioMsgchOutboundEnvelopeType {
   id: number | string
@@ -1762,6 +1783,7 @@ export interface SysioMsgchContract {
     envelopes: SysioMsgchEnvelopeEntryType
     envlog: SysioMsgchEnvelopeLogEntryType
     messages: SysioMsgchMessageEntryType
+    nodereplycur: SysioMsgchNodeReplyCursorType
     outenvelopes: SysioMsgchOutboundEnvelopeType
     outpcons: SysioMsgchOutpostConsensusEntryType
     outqueue: SysioMsgchOutboundQueueEntryType
@@ -2066,6 +2088,12 @@ export interface SysioOpregClaimyieldAction {
   token_code: string
 }
 
+/** sysio.opreg::clearevmkey (action) */
+export interface SysioOpregClearevmkeyAction {
+  account: string
+  chain_code: string
+}
+
 /** sysio.opreg::consensus_wait (type) */
 export interface SysioOpregConsensusWaitType {
   chain_code: string
@@ -2103,6 +2131,15 @@ export interface SysioOpregDutyTallyType {
   duties: number | string
   misses: number | string
   miss_run: number | string
+}
+
+/** sysio.opreg::evm_operator_signer (type) */
+export interface SysioOpregEvmOperatorSignerType {
+  chain_code: string
+  account: string
+  address: string
+  pubkey: string
+  nonce: number | string
 }
 
 /** sysio.opreg::flushwtdw (action) */
@@ -2251,6 +2288,15 @@ export interface SysioOpregSetconfigAction {
   req_uw_collat: SysioOpregChainMinBondType[]
 }
 
+/** sysio.opreg::setevmopkey (action) */
+export interface SysioOpregSetevmopkeyAction {
+  account: string
+  chain_code: string
+  address: string
+  proof: string
+  nonce: number | string
+}
+
 /** sysio.opreg::slash (action) */
 export interface SysioOpregSlashAction {
   account: string
@@ -2335,6 +2381,7 @@ export interface SysioOpregContract {
     cancelwtdw: SysioOpregCancelwtdwAction
     claimremit: SysioOpregClaimremitAction
     claimyield: SysioOpregClaimyieldAction
+    clearevmkey: SysioOpregClearevmkeyAction
     deposit: SysioOpregDepositAction
     flushwtdw: SysioOpregFlushwtdwAction
     joinchain: SysioOpregJoinchainAction
@@ -2346,6 +2393,7 @@ export interface SysioOpregContract {
     recorddel: SysioOpregRecorddelAction
     regoperator: SysioOpregRegoperatorAction
     setconfig: SysioOpregSetconfigAction
+    setevmopkey: SysioOpregSetevmopkeyAction
     slash: SysioOpregSlashAction
     sweepyield: SysioOpregSweepyieldAction
     termcheck: SysioOpregTermcheckAction
@@ -2354,6 +2402,7 @@ export interface SysioOpregContract {
   }
   tables: {
     dellog: SysioOpregDeliveryLogEntryType
+    evmopsigners: SysioOpregEvmOperatorSignerType
     opconfig: SysioOpregOpConfigType
     opcounters: SysioOpregOpCountersType
     operators: SysioOpregOperatorEntryType
@@ -2366,6 +2415,19 @@ export interface SysioOpregContract {
 }
 
 // ── sysio.roa ──
+
+/** sysio.roa::reject_reason (enum, int32) */
+export enum SysioRoaRejectReason {
+  NODE_OWNER_REJECT_REASON_NONE = 0,
+  NODE_OWNER_REJECT_REASON_NAME_INVALID = 1,
+  NODE_OWNER_REJECT_REASON_OWNER_NOT_ACCOUNT = 2,
+  NODE_OWNER_REJECT_REASON_ACCOUNT_KEY_MISMATCH = 3,
+  NODE_OWNER_REJECT_REASON_DUPLICATE = 4,
+  NODE_OWNER_REJECT_REASON_LINK_KEY_MISMATCH = 5,
+  NODE_OWNER_REJECT_REASON_TIER_CAP_REACHED = 6,
+  NODE_OWNER_REJECT_REASON_ACCOUNT_EXISTS = 7,
+  NODE_OWNER_REJECT_REASON_INVALID_COMMIT = 9
+}
 
 /** sysio.roa::account_limit_config (type) */
 export interface SysioRoaAccountLimitConfigType {
@@ -2431,6 +2493,20 @@ export interface SysioRoaNewuserAction {
   creator: string
   nonce: string
   pubkey: string
+}
+
+/** sysio.roa::node_result (type) */
+export interface SysioRoaNodeResultType {
+  sequence: number | string
+  commit_id: string
+  owner: string
+  tier: number
+  reason: SysioRoaRejectReason | keyof typeof SysioRoaRejectReason
+}
+
+/** sysio.roa::node_result_key (type) */
+export interface SysioRoaNodeResultKeyType {
+  sequence: number | string
 }
 
 /** sysio.roa::nodeowner_key (type) */
@@ -2509,6 +2585,23 @@ export interface SysioRoaReducepolicyAction {
   network_gen: number
 }
 
+/** sysio.roa::regnodev2 (action) */
+export interface SysioRoaRegnodev2Action {
+  commit_id: string
+  owner: string
+  tier: number
+  eth_pub_key: string
+  wire_pub_key: string
+  eth_address: string
+}
+
+/** sysio.roa::rejectnode (action) */
+export interface SysioRoaRejectnodeAction {
+  commit_id: string
+  owner: string
+  tier: number
+}
+
 /** sysio.roa::roa_state (type) */
 export interface SysioRoaRoaStateType {
   is_active: boolean
@@ -2580,6 +2673,8 @@ export interface SysioRoaContract {
     nodeownreg: SysioRoaNodeownregAction
     raiseacctlim: SysioRoaRaiseacctlimAction
     reducepolicy: SysioRoaReducepolicyAction
+    regnodev2: SysioRoaRegnodev2Action
+    rejectnode: SysioRoaRejectnodeAction
     setacctlim: SysioRoaSetacctlimAction
     setbyteprice: SysioRoaSetbytepriceAction
     setsysabi: SysioRoaSetsysabiAction
@@ -2589,6 +2684,7 @@ export interface SysioRoaContract {
     acctlimcfg: SysioRoaAccountLimitConfigType
     nodeownerreg: SysioRoaNodeownerregType
     nodeowners: SysioRoaNodeownersType
+    noderesults: SysioRoaNodeResultType
     policies: SysioRoaPoliciesType
     roastate: SysioRoaRoaStateType
     sponsorcount: SysioRoaSponsorcountType
@@ -2962,6 +3058,14 @@ export interface SysioSyndDesyndQuoteType {
   net: number | string
 }
 
+/** sysio.synd::desyndevm (action) */
+export interface SysioSyndDesyndevmAction {
+  holder: string
+  quantity: string
+  max_fee: number | string
+  expected_address: string
+}
+
 /** sysio.synd::desyndicate (action) */
 export interface SysioSyndDesyndicateAction {
   holder: string
@@ -3004,6 +3108,15 @@ export interface SysioSyndEnvelopeRowType {
   outcome: SysioSyndRequestOutcome | keyof typeof SysioSyndRequestOutcome
   forfeit: number | string
   bounty_returned: number | string
+}
+
+/** sysio.synd::evm_payout (type) */
+export interface SysioSyndEvmPayoutType {
+  chain_code: string
+  holder: string
+  address: string
+  pubkey: string
+  nonce: number | string
 }
 
 /** sysio.synd::fee_row (type) */
@@ -3178,6 +3291,12 @@ export interface SysioSyndParkedRowType {
   unattributed: number | string
 }
 
+/** sysio.synd::payout_key (type) */
+export interface SysioSyndPayoutKeyType {
+  chain_code: string
+  holder: string
+}
+
 /** sysio.synd::pool_row (type) */
 export interface SysioSyndPoolRowType {
   token_code: string
@@ -3275,6 +3394,15 @@ export interface SysioSyndSetconfigAction {
   custody_shortfall_bps: number
 }
 
+/** sysio.synd::setevmpayout (action) */
+export interface SysioSyndSetevmpayoutAction {
+  holder: string
+  chain_code: string
+  address: string
+  proof: string
+  nonce: number | string
+}
+
 /** sysio.synd::sweep (action) */
 export interface SysioSyndSweepAction {
   account: string
@@ -3357,6 +3485,7 @@ export interface SysioSyndContract {
     challenge: SysioSyndChallengeAction
     closeenv: SysioSyndCloseenvAction
     crank: SysioSyndCrankAction
+    desyndevm: SysioSyndDesyndevmAction
     desyndicate: SysioSyndDesyndicateAction
     dropenv: SysioSyndDropenvAction
     emitdesynd: SysioSyndEmitdesyndAction
@@ -3375,6 +3504,7 @@ export interface SysioSyndContract {
     refundreturn: SysioSyndRefundreturnAction
     retsent: SysioSyndRetsentAction
     setconfig: SysioSyndSetconfigAction
+    setevmpayout: SysioSyndSetevmpayoutAction
     sweep: SysioSyndSweepAction
     sweepyield: SysioSyndSweepyieldAction
     sync: SysioSyndSyncAction
@@ -3383,6 +3513,7 @@ export interface SysioSyndContract {
   tables: {
     buckets: SysioSyndBucketRowType
     envelopes: SysioSyndEnvelopeRowType
+    evmpayouts: SysioSyndEvmPayoutType
     feepot: SysioSyndFeeRowType
     items: SysioSyndItemRowType
     ledger: SysioSyndLedgerRowType
@@ -4720,7 +4851,7 @@ export const SysioContractDefinitions: {
     name: SysioContractName.authex,
     account: "sysio.authex",
     actions: ["createlink", "recordlink"],
-    tables: ["links"],
+    tables: ["funding", "links"],
     tableBooleans: {}
   },
   [SysioContractName.bios]: {
@@ -4982,6 +5113,7 @@ export const SysioContractDefinitions: {
       "envelopes",
       "envlog",
       "messages",
+      "nodereplycur",
       "outenvelopes",
       "outpcons",
       "outqueue",
@@ -5019,6 +5151,7 @@ export const SysioContractDefinitions: {
       "cancelwtdw",
       "claimremit",
       "claimyield",
+      "clearevmkey",
       "deposit",
       "flushwtdw",
       "joinchain",
@@ -5030,6 +5163,7 @@ export const SysioContractDefinitions: {
       "recorddel",
       "regoperator",
       "setconfig",
+      "setevmopkey",
       "slash",
       "sweepyield",
       "termcheck",
@@ -5038,6 +5172,7 @@ export const SysioContractDefinitions: {
     ],
     tables: [
       "dellog",
+      "evmopsigners",
       "opconfig",
       "opcounters",
       "operators",
@@ -5083,6 +5218,8 @@ export const SysioContractDefinitions: {
       "nodeownreg",
       "raiseacctlim",
       "reducepolicy",
+      "regnodev2",
+      "rejectnode",
       "setacctlim",
       "setbyteprice",
       "setsysabi",
@@ -5092,6 +5229,7 @@ export const SysioContractDefinitions: {
       "acctlimcfg",
       "nodeownerreg",
       "nodeowners",
+      "noderesults",
       "policies",
       "roastate",
       "sponsorcount",
@@ -5145,6 +5283,7 @@ export const SysioContractDefinitions: {
       "challenge",
       "closeenv",
       "crank",
+      "desyndevm",
       "desyndicate",
       "dropenv",
       "emitdesynd",
@@ -5163,6 +5302,7 @@ export const SysioContractDefinitions: {
       "refundreturn",
       "retsent",
       "setconfig",
+      "setevmpayout",
       "sweep",
       "sweepyield",
       "sync",
@@ -5171,6 +5311,7 @@ export const SysioContractDefinitions: {
     tables: [
       "buckets",
       "envelopes",
+      "evmpayouts",
       "feepot",
       "items",
       "ledger",
