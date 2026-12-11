@@ -10,6 +10,7 @@ import { SysioAuthexChainkind } from "@wireio/sdk-core/types/SysioContractTypes"
 
 const { AuthexClient } = contracts.sysio.authex
 
+const WIRE_CHAIN_ID = "01".repeat(32)
 const EVM = SysioAuthexChainkind.CHAIN_KIND_EVM,
   COMPRESSED_PUBLIC_KEY =
     "PUB_EM_02b575daefdb5a3c1e3444ca791f091554e6736af32b19cf88f8575d0665a88502",
@@ -31,7 +32,7 @@ function clientFixture(rows: Array<Record<string, unknown>> = []) {
     })),
     client = new AuthexClient({
       client: {
-        v1: { chain: { get_table_rows: getTableRows } },
+        v1: { chain: { get_table_rows: getTableRows, get_info: async () => ({ chain_id: Checksum256.from(WIRE_CHAIN_ID) }) } },
         pushTransaction
       } as any
     })
@@ -40,6 +41,18 @@ function clientFixture(rows: Array<Record<string, unknown>> = []) {
 }
 
 describe("AuthexClient", () => {
+  test("checks the requested WIRE chain before prompting the external wallet", async () => {
+    const { client } = clientFixture()
+    const signer = {
+      pubKey: PublicKey.from(COMPRESSED_PUBLIC_KEY),
+      sign: jest.fn(async () => new Uint8Array())
+    }
+    await expect(client.createLink({
+      account: "alice", chainKind: EVM, wireChainId: "02".repeat(32), signer
+    })).rejects.toThrow("Wire RPC identity does not match the selected network")
+    expect(signer.sign).not.toHaveBeenCalled()
+  })
+
   test("queries the deployed named KV index with a numeric Wire-name bound", async () => {
     const row = {
         key: 0,

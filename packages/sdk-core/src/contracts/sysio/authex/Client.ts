@@ -110,7 +110,12 @@ export class AuthexClient {
   async createLink(
     options: CreateLinkWithSignerOptions
   ): Promise<CreateLinkActionResult> {
-    const proof = await signCreateLink(options),
+    const { chain_id: wireChainId } = await this.client.v1.chain.get_info()
+    if (options.wireChainId !== undefined && !wireChainId.equals(options.wireChainId)) {
+      throw new Error("Wire RPC identity does not match the selected network.")
+    }
+
+    const proof = await signCreateLink({ ...options, wireChainId }),
       action = this.buildCreateLinkAction({
         account: proof.account,
         chainKind: proof.chainKind,

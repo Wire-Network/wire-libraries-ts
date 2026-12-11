@@ -1,5 +1,6 @@
 import { ethers } from "../../../EthersCompat.js"
 
+import { Checksum256, type Checksum256Type } from "../../../chain/Checksum.js"
 import { KeyType } from "../../../chain/KeyType.js"
 import { Name, type NameType } from "../../../chain/Name.js"
 import { PublicKey, type PublicKeyType } from "../../../chain/PublicKey.js"
@@ -46,13 +47,15 @@ export function buildCreateLinkMessage(
   publicKey: PublicKeyType,
   account: NameType,
   chainKind: SysioContracts.SysioAuthexChainkind,
-  nonce: number
+  nonce: number,
+  wireChainId: Checksum256Type
 ): string {
   return [
     PublicKey.from(publicKey).toString(),
     Name.from(account).toString(),
     assertSupportedCreateLinkChainKind(chainKind),
     nonce,
+    Checksum256.from(wireChainId).toString(),
     AUTHEX_CREATE_LINK_AUTH_SUFFIX
   ].join("|")
 }
@@ -108,18 +111,20 @@ export function prepareCreateLink(
   const chainKind = assertSupportedCreateLinkChainKind(options.chainKind),
     publicKey = PublicKey.from(options.publicKey),
     account = Name.from(options.account).toString(),
-    nonce = options.nonce || Date.now()
+    nonce = options.nonce ?? Date.now(),
+    wireChainId = Checksum256.from(options.wireChainId).toString()
 
   assertCreateLinkPublicKeyMatchesChain(publicKey, chainKind)
 
   const publicKeyString = publicKey.toString(),
-    message = buildCreateLinkMessage(publicKeyString, account, chainKind, nonce)
+    message = buildCreateLinkMessage(publicKeyString, account, chainKind, nonce, wireChainId)
 
   return {
     account,
     chainKind,
     publicKey: publicKeyString,
     nonce,
+    wireChainId,
     message,
     signingPayload: createLinkSigningPayload(message, chainKind)
   }
@@ -159,7 +164,8 @@ export async function signCreateLink(
       account: options.account,
       chainKind: options.chainKind,
       publicKey: options.publicKey || options.signer.pubKey,
-      nonce: options.nonce
+      nonce: options.nonce,
+      wireChainId: options.wireChainId
     }),
     signature = createLinkSignatureFromRaw(
       await options.signer.sign(prepared.signingPayload),
@@ -188,6 +194,7 @@ const evmRoleContracts = {
 export async function signEvmWalletRole(options: {
   account: NameType
   chainCode: string
+  wireChainId: Checksum256Type
   role: EvmWalletRole
   signer: SignerProvider
   nonce?: number
@@ -213,7 +220,8 @@ export async function signEvmWalletRole(options: {
     .slice(2)
     .toLowerCase()
   const message = [
-    "WIRE Ethereum wallet proof v1",
+    "WIRE Ethereum wallet proof v2",
+    Checksum256.from(options.wireChainId).toString(),
     evmRoleContracts[role],
     role,
     account,
