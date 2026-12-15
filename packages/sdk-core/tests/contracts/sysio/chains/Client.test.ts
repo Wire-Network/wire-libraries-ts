@@ -41,7 +41,7 @@ const CHAIN_ROWS = [
 
 function clientFixture() {
   const getTableRows = jest.fn(async () => ({
-      rows: CHAIN_ROWS,
+      rows: CHAIN_ROWS as Array<Record<string, unknown>>,
       more: false,
       next_key: ""
     })),
@@ -148,6 +148,25 @@ describe("ChainsClient", () => {
 
     expect(proxy.chains.account.toString()).toBe("sysio.chains")
     expect(result.rows).toEqual(CHAIN_ROWS)
+  })
+
+  test("prepares the depot identity action and reads the typed singleton", async () => {
+    const { client, getTableRows } = clientFixture(),
+      proxy = contracts.sysio.createClient({ client: client.client }),
+      identity = { chain_id: "01".repeat(32) },
+      prepared = proxy.chains.actions.setdepotid.prepare(identity)
+
+    getTableRows.mockResolvedValueOnce({
+      rows: [identity],
+      more: false,
+      next_key: ""
+    })
+    expect(prepared).toMatchObject({
+      account: "sysio.chains",
+      name: "setdepotid",
+      data: identity
+    })
+    await expect(proxy.chains.tables.depotid.first()).resolves.toEqual(identity)
   })
 
   test("creates actions with the client contract override", () => {
