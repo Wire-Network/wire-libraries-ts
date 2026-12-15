@@ -60,18 +60,28 @@ All fields are `bigint` in the relevant native/LIQ base units:
 | `expectedLiquidAmount` | Estimated external LIQ before share/mint/transfer rounding               |
 | `unspentBudget`        | Native left in the source wallet; not an asynchronous refund             |
 
-ETH reuses `quoteDeposit`, including the zero-supply first-mint fee rule. SOL
-reads the same circular pay-rate average and fee multiplier as `quoteDeposit`
-once, then solves the budget exactly. For scale `S`, rate numerator `r` and
-budget `B`, `principal = floor(B*S/(S+r))`; the actual fee remains
-`ceil(principal*r/S)`. This is the largest principal with a fee-inclusive debit
-no greater than `B`, without repeated RPCs or approximate search.
+ETH reads the supply and, when supply is positive, the processing fee at the
+same block height. First-mint quotes have no fee. SOL reads GlobalConfig and
+PayRateHistory in one RPC context, checks account ownership and decodes both
+with the verified core IDL. Each call obtains a fresh observation.
 
-Amounts below the deployed deposit minimum may still have a mathematical quote.
-Use `read(owner)` for current minimums, pauses, balances and other admission
-gates. Neither budget quote reserves funds for gas/rent nor asserts a coherent
-block-pinned snapshot. A provider must collect freshness/coherence evidence
-separately and refresh before constructing a transaction.
+For a SOL budget `B`, scale `S` and fee numerator `r`, the largest affordable
+principal is `floor(B*S/(S+r))`. The extra fee is `ceil(principal*r/S)`.
+The registered releases predate the pool quoter and retain their existing
+deposit calculation.
+
+`solana.syndication.readDepositPricing()` returns the RPC slot, minimum deposit,
+fee multiplier and raw ring in account order. With a matching producer build
+that exports `createLiqSwapQuoter`, pass the result directly to
+`quoter.getDepositPricing(snapshot)`. Its mint ratio and minimum are inputs
+to native pool purchases. LIQ sales need neither. Only use a pool snapshot
+consistent with the observed slot and deployment. The SDK does not yet
+register or verify a live pool.
+
+A budget quote can fall below the configured minimum. Check `read(owner)`
+for admission gates, pauses and spendable balances. A block height or slot
+covers the pricing inputs alone. Wallet reads, chain finality and other legs
+require separate checks. Refresh before submission and allow for gas and rent.
 
 ### Desyndication and route-wide minimum
 

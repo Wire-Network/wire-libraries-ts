@@ -40,21 +40,123 @@ function fixture(mockRead = true, depositFeeMultiplier = 2) {
       paused: false
     }
   if (mockRead) jest.spyOn(client, "read").mockImplementation(async () => state)
-  const globalConfig = program.account.globalConfig,
-    payRateHistory = program.account.payRateHistory,
-    config = jest.spyOn(globalConfig, "fetch").mockResolvedValue({
-      depositFeeMultiplier
-    } as Awaited<ReturnType<typeof globalConfig.fetch>>),
-    history = jest.spyOn(payRateHistory, "fetch").mockResolvedValue({
-      currentIndex: 0,
-      totalEntriesAdded: new BN(0),
-      maxEntries: 10,
-      entries: []
-    } as Awaited<ReturnType<typeof payRateHistory.fetch>>)
-  return { client, program, user: wallet.publicKey, state, config, history }
+  const { globalConfig } = program.account,
+    coder = program.coder.accounts,
+    empty = Buffer.alloc(globalConfig.size),
+    configIdl = program.idl.accounts.find(
+      value => value.name === "globalConfig"
+    )
+  if (!configIdl) throw new Error("Missing globalConfig in core IDL")
+  empty.set(configIdl.discriminator)
+  const config = jest.fn(() => ({ depositFeeMultiplier })),
+    history = jest
+      .fn<ReturnType<typeof program.account.payRateHistory.fetch>, []>()
+      .mockResolvedValue({
+        currentIndex: 0,
+        totalEntriesAdded: new BN(0),
+        maxEntries: 10,
+        entries: [],
+        bump: 0
+      }),
+    account = (data: Buffer) => ({
+      data,
+      owner: program.programId,
+      executable: false,
+      lamports: 1,
+      rentEpoch: 0
+    }),
+    pricing = jest
+      .spyOn(provider.connection, "getMultipleAccountsInfoAndContext")
+      .mockImplementation(async () => ({
+        context: { slot: 123 },
+        value: [
+          account(
+            await coder.encode("globalConfig", {
+              ...coder.decode<Awaited<ReturnType<typeof globalConfig.fetch>>>(
+                "globalConfig",
+                empty
+              ),
+              minUserDeposit: new BN(17),
+              ...config()
+            })
+          ),
+          account(await coder.encode("payRateHistory", await history()))
+        ]
+      }))
+  return {
+    client,
+    program,
+    user: wallet.publicKey,
+    state,
+    config,
+    history,
+    pricing
+  }
 }
 
 describe("Solana syndication", () => {
+  it("reads pricing in one slot and retains raw ring order and full-width rates", async () => {
+    const { client, user, pricing, history } = fixture(),
+      addresses = client.addresses(user),
+      max = (1n << 64n) - 1n
+    history.mockResolvedValue({
+      currentIndex: 1,
+      totalEntriesAdded: new BN(max.toString()),
+      maxEntries: 2,
+      entries: [max, 0n].map(rate => ({
+        timestamp: new BN(0),
+        scaledRate: new BN(rate.toString())
+      })),
+      bump: 0
+    })
+    expect(await client.readDepositPricing()).toEqual({
+      slot: 123,
+      minUserDeposit: 17n,
+      depositFeeMultiplier: 2,
+      history: {
+        currentIndex: 1,
+        totalEntriesAdded: max,
+        maxEntries: 2,
+        scaledRates: [max, 0n]
+      }
+    })
+    expect(pricing).toHaveBeenCalledTimes(1)
+    expect(pricing).toHaveBeenCalledWith([
+      addresses.globalConfig,
+      addresses.payRateHistory
+    ])
+  })
+
+  it("rejects missing, foreign, swapped or malformed pricing accounts", async () => {
+    const { client, pricing, program, history } = fixture(),
+      {
+        context,
+        value: [config, rates]
+      } = await program.provider.connection.getMultipleAccountsInfoAndContext(
+        []
+      )
+    if (!config || !rates) throw new Error("Missing pricing fixture")
+    for (const value of [
+      [null, rates],
+      [config, null],
+      [config, { ...rates, owner: Keypair.generate().publicKey }],
+      [rates, config]
+    ]) {
+      pricing.mockResolvedValueOnce({ context, value })
+      await expect(client.quoteDepositBudget(100n)).rejects.toThrow()
+    }
+    history.mockResolvedValue({
+      currentIndex: 1,
+      maxEntries: 1,
+      totalEntriesAdded: new BN(1),
+      entries: [],
+      bump: 0
+    })
+    await expect(client.quoteDeposit(1n)).rejects.toThrow(
+      "Invalid liqSOL pay-rate history"
+    )
+  })
+
   it.each([
     [
       0,
@@ -192,9 +294,7 @@ describe("Solana syndication", () => {
       depositAmount: 90n,
       protocolFee: 9n
     })
-    config.mockResolvedValue({
-      depositFeeMultiplier: 2
-    } as Parameters<typeof config.mockResolvedValue>[0])
+    config.mockReturnValue({ depositFeeMultiplier: 2 })
     await expect(client.quoteDepositBudget(100n)).resolves.toMatchObject({
       depositAmount: 83n,
       protocolFee: 17n,

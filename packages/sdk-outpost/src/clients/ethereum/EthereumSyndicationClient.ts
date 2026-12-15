@@ -110,7 +110,7 @@ export class EthereumSyndicationClient {
     }
   }
 
-  /** Estimate external liqETH minted, before share rounding. */
+  /** Estimate liqETH before share rounding using supply and fee at one block height. */
   async quoteDeposit(amount: bigint): Promise<bigint> {
     if (
       typeof amount !== "bigint" ||
@@ -118,12 +118,10 @@ export class EthereumSyndicationClient {
       amount > MaximumTokenAmount
     )
       throw new Error("Deposit amount must be a positive uint256")
-    return (
-      amount -
-      ((await this.token.totalSupply()) === 0n
-        ? 0n
-        : await this.depositManager.procFee(amount))
-    )
+    const blockTag = await ethereumProvider(this.connection).getBlockNumber(),
+      overrides = { blockTag }
+    if ((await this.token.totalSupply(overrides)) === 0n) return amount
+    return amount - (await this.depositManager.procFee(amount, overrides))
   }
 
   /**

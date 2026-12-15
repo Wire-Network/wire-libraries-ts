@@ -39,13 +39,24 @@ function fixture(withMinimum = false) {
       syndicate: jest.fn(async () => ({ hash: "syndication" }))
     }
   jest.spyOn(provider, "getBalance").mockResolvedValue(200n)
+  const getBlockNumber = jest
+    .spyOn(provider, "getBlockNumber")
+    .mockResolvedValue(42)
   const client = new EthereumSyndicationClient(
     deposit as unknown as DepositManager,
     token as unknown as LiqEthToken,
     pool as unknown as SyndicationPool,
     wallet
   )
-  return { client, deposit, token, pool, wallet, minSyndication }
+  return {
+    client,
+    deposit,
+    token,
+    pool,
+    wallet,
+    minSyndication,
+    getBlockNumber
+  }
 }
 
 describe("Ethereum syndication", () => {
@@ -55,6 +66,36 @@ describe("Ethereum syndication", () => {
     await expect(client.quoteDeposit(20n)).resolves.toBe(20n)
     expect(deposit.procFee).not.toHaveBeenCalled()
     await expect(client.quoteDeposit(20n)).resolves.toBe(18n)
+  })
+
+  it("pins the supply and fee to one block per deposit quote", async () => {
+    const { client, getBlockNumber, token, deposit } = fixture()
+    getBlockNumber.mockResolvedValueOnce(41)
+    await client.quoteDeposit(20n)
+    await client.quoteDepositBudget(30n)
+    expect(getBlockNumber).toHaveBeenCalledTimes(2)
+    expect(token.totalSupply.mock.calls).toEqual([
+      [{ blockTag: 41 }],
+      [{ blockTag: 42 }]
+    ])
+    expect(deposit.procFee.mock.calls).toEqual([
+      [20n, { blockTag: 41 }],
+      [30n, { blockTag: 42 }]
+    ])
+  })
+
+  it("propagates block and supply failures without falling back to latest", async () => {
+    const { client, getBlockNumber, token, deposit } = fixture()
+    getBlockNumber.mockRejectedValueOnce(new Error("Block unavailable"))
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
+      "Block unavailable"
+    )
+    expect(token.totalSupply).not.toHaveBeenCalled()
+    token.totalSupply.mockRejectedValueOnce(new Error("Supply unavailable"))
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
+      "Supply unavailable"
+    )
+    expect(deposit.procFee).not.toHaveBeenCalled()
   })
 
   it("quotes a native budget without wallet reads, approvals or transactions", async () => {

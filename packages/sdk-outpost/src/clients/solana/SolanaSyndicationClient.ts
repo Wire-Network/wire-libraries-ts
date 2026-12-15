@@ -34,6 +34,22 @@ const DepositComputeUnitLimit = 1_000_000,
   MaximumFeeNumerator = (1n << 128n) - 1n,
   LiquidTokenCode = BigInt(SlugName.from("LIQSOL"))
 
+/** PayRateHistory ring in account order, before selecting an averaging window. */
+export interface SolanaPayRateHistory {
+  currentIndex: number
+  totalEntriesAdded: bigint
+  maxEntries: number
+  scaledRates: readonly bigint[]
+}
+
+/** Decoded deposit pricing inputs from one RPC context, including its slot. */
+export interface SolanaDepositPricingSnapshot {
+  slot: number
+  depositFeeMultiplier: number
+  minUserDeposit: bigint
+  history: SolanaPayRateHistory
+}
+
 /** Native deposit cost in lamports; transaction fees and account rent are additional. */
 export interface SolanaDepositQuote {
   /** Requested liqSOL amount, minted one-for-one before share rounding. */
@@ -94,8 +110,6 @@ export interface SolanaSyndicationState {
   /** The core is paused or frozen. */
   paused: boolean
 }
-
-/** Core-owned PDA seeds shared by deposit and PostLaunch syndication. */
 
 /** Browser-safe transaction construction for the current liqsol-core contract. */
 export class SolanaSyndicationClient {
@@ -243,28 +257,63 @@ export class SolanaSyndicationClient {
     }
   }
 
-  /** Read the producer's five-entry circular pay-rate average and fee multiplier once. */
-  private async depositFeeRate(): Promise<bigint> {
-    const [config, history] = await Promise.all([
-        this.program.account.globalConfig.fetch(
-          this.coreAddress(Seed.globalConfig)
-        ),
-        this.program.account.payRateHistory.fetch(
-          this.coreAddress(Seed.payRateHistory)
+  /** Read both pricing PDAs from one bank and decode with the verified core IDL. */
+  async readDepositPricing(): Promise<SolanaDepositPricingSnapshot> {
+    const { programId, provider, coder } = this.program,
+      {
+        context,
+        value: [configInfo, historyInfo]
+      } = await provider.connection.getMultipleAccountsInfoAndContext([
+        this.coreAddress(Seed.globalConfig),
+        this.coreAddress(Seed.payRateHistory)
+      ])
+    if (
+      !configInfo?.owner.equals(programId) ||
+      !historyInfo?.owner.equals(programId)
+    )
+      throw new Error("Missing or incorrectly owned liqSOL pricing account")
+
+    const config = coder.accounts.decode<
+        Awaited<ReturnType<typeof this.program.account.globalConfig.fetch>>
+      >("globalConfig", configInfo.data),
+      history = coder.accounts.decode<
+        Awaited<ReturnType<typeof this.program.account.payRateHistory.fetch>>
+      >("payRateHistory", historyInfo.data)
+    if (
+      history.currentIndex >= history.maxEntries ||
+      history.entries.length > history.maxEntries
+    )
+      throw new Error("Invalid liqSOL pay-rate history")
+    return {
+      slot: context.slot,
+      depositFeeMultiplier: config.depositFeeMultiplier,
+      minUserDeposit: BigInt(config.minUserDeposit.toString()),
+      history: {
+        currentIndex: history.currentIndex,
+        totalEntriesAdded: BigInt(history.totalEntriesAdded.toString()),
+        maxEntries: history.maxEntries,
+        scaledRates: history.entries.map(entry =>
+          BigInt(entry.scaledRate.toString())
         )
-      ]),
-      initialized = history.totalEntriesAdded.isZero(),
+      }
+    }
+  }
+
+  /** Registered core suites predate the producer's WASM pricing helper. */
+  private async depositFeeRate(): Promise<bigint> {
+    const { history, depositFeeMultiplier } = await this.readDepositPricing(),
+      initialized = history.totalEntriesAdded === 0n,
       count = Math.min(
         DepositPayRateCount,
         history.maxEntries,
-        history.entries.length
+        history.scaledRates.length
       ),
       rates = Array.from({ length: count }, (_, offset) => {
         const index = initialized
           ? offset
           : (history.currentIndex - 1 - offset + history.maxEntries) %
             history.maxEntries
-        return BigInt(history.entries[index]?.scaledRate.toString() || "0")
+        return history.scaledRates[index]
       }).filter(rate => rate > 0n),
       average =
         rates.length === 0
@@ -273,7 +322,7 @@ export class SolanaSyndicationClient {
               BigInt(rates.length) -
               1n) /
             BigInt(rates.length)
-    return average * BigInt(config.depositFeeMultiplier)
+    return average * BigInt(depositFeeMultiplier)
   }
 
   /** Quote the current contract fee using its five-entry circular average and ceiling rounding. */
