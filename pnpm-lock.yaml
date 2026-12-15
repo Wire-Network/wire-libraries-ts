@@ -214,8 +214,8 @@ importers:
         specifier: ^1.98.4
         version: 1.98.4(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@6.0.6)
       '@wireio/outpost-ethereum-artifacts':
-        specifier: 0.5.1
-        version: 0.5.1(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
+        specifier: 0.5.2
+        version: 0.5.2(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
       '@wireio/outpost-ethereum-artifacts-v0-4-3':
         specifier: npm:@wireio/outpost-ethereum-artifacts@0.4.3
         version: '@wireio/outpost-ethereum-artifacts@0.4.3(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))'
@@ -1720,8 +1720,8 @@ packages:
     peerDependencies:
       ethers: ^6.15.0
 
-  '@wireio/outpost-ethereum-artifacts@0.5.1':
-    resolution: {integrity: sha512-pWydJhXBmkYu+hBAMpOjkP2oG9HUb9yNBXJP1sXMUiMIHTdlswCm5vFA9Sjco/HdhlPfRAPNC+VxmWlzizrMbg==}
+  '@wireio/outpost-ethereum-artifacts@0.5.2':
+    resolution: {integrity: sha512-VRq3hacMK2WRQLdSHMYhUqHX/wY6IC0LV3koOe2QZ2jsIeZkSDFM5UN23dpAd2/gf6abVUEhcjT8niVDj2bJUw==}
     peerDependencies:
       ethers: ^6.15.0
 
@@ -6030,7 +6030,7 @@ snapshots:
     dependencies:
       ethers: 6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
-  '@wireio/outpost-ethereum-artifacts@0.5.1(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))':
+  '@wireio/outpost-ethereum-artifacts@0.5.2(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))':
     dependencies:
       ethers: 6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
