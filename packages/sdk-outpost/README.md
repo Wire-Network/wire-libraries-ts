@@ -8,11 +8,12 @@ This package owns verified external-chain clients. Contract ABIs are published
 by `wire-ethereum`, the Solana IDL is published by `wire-solana`, and immutable
 deployment profiles remain caller-supplied.
 
-The December 4 Devnet pair is Ethereum **0.5.1** (V3 staking and V2
-withdrawal queue) with Solana **0.5.1**. Ethereum comes from
-[the December 4 cluster release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261204_143713).
-Solana uses the supplied executable verified byte-for-byte against Devnet, with
-an IDL generated from the cluster-pinned source and `development` features.
+The [December 14 Devnet release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261214_221217)
+uses Ethereum **0.5.2** (V3 staking and V2 withdrawal queue). The deployed
+Solana executable matches the existing **0.5.1** producer byte-for-byte.
+Use that package's IDL and executable together. The Solana binary in the
+cluster archive differs from the deployed program. The 0.5.1 IDL was generated
+from the earlier handoff's pinned source with `development` features.
 Its handoff records the source commit as an explicit operator assumption;
 source-to-binary reproducibility and the original compiler toolchain are unverified.
 The executable/IDL hashes and handoff checksum remain exact package inputs.
@@ -173,16 +174,9 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 | Deployment | Ethereum artifacts | Solana artifacts |
 | --- | --- | --- |
-| Devnet | `0.5.1` | `0.5.1` |
+| Devnet | `0.5.2` | `0.5.1` |
 | Sandbox | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
-
-The [December 14 replacement](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261214_221217)
-requires a new Ethereum producer. Verify the post-launch implementations against
-the [V3 candidate](https://github.com/Wire-Network/wire-ethereum/actions/runs/49573538056)
-before updating the registry pin and provenance assertions. The deployed Solana
-executable matches 0.5.1. Its new genesis and ProgramData identity belong in the
-consumer profile. The table lists installed pairs only.
 
 **Temporary compatibility:** retain Sandbox and Testnet until each deployment is
 explicitly retired or migrated. Publishing a new RC alone does not remove their
@@ -191,10 +185,9 @@ type unions together with its tests. After Testnet retires, also remove its
 counter-based Solana withdrawal requests, positive-only syndication minimum and
 Ethereum DepositManager claim path, provided no remaining suite needs them.
 
-The retired Devnet `0.4.6 / 0.4.7` pair is no longer included. Older deployments
-require their matching SDK release. Supported pairs still require a fresh
-caller-supplied profile and exact interface/live runtime verification; artifact
-compatibility alone does not establish swap or operator readiness.
+Retired Devnet deployments require their matching SDK release. Each new
+profile must supply the exact proxy implementations, Solana genesis and
+ProgramData identity. Artifact checks do not establish swap or operator readiness.
 
 A same-code respin needs a new profile; changed deployable bytes require matching
 producer artifacts and an SDK release. The client facade remains unchanged.
