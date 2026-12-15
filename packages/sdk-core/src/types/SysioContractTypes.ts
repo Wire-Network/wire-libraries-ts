@@ -3077,6 +3077,7 @@ export interface SysioSyndLedgerRowType {
   queue_epoch: number
   underwriting_epoch: number
   retained_from_epoch: number | string
+  unsettled_invalid: number
 }
 
 /** sysio.synd::linkswept (action) */

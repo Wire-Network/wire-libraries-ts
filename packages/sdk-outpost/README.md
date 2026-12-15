@@ -8,7 +8,7 @@ This package owns verified external-chain clients. Contract ABIs are published
 by `wire-ethereum`, the Solana IDL is published by `wire-solana`, and immutable
 deployment profiles remain caller-supplied.
 
-The current Devnet pair is Ethereum **0.5.1** (V3 staking and V2
+The December 4 Devnet pair is Ethereum **0.5.1** (V3 staking and V2
 withdrawal queue) with Solana **0.5.1**. Ethereum comes from
 [the December 4 cluster release](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261204_143713).
 Solana uses the supplied executable verified byte-for-byte against Devnet, with
@@ -176,6 +176,13 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 | Devnet | `0.5.1` | `0.5.1` |
 | Sandbox | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
+
+The [December 14 replacement](https://github.com/Wire-Network/wire-platform-build-system/releases/tag/cluster-v1.0.0-dev-20261214_221217)
+requires a new Ethereum producer. Verify the post-launch implementations against
+the [V3 candidate](https://github.com/Wire-Network/wire-ethereum/actions/runs/49573538056)
+before updating the registry pin and provenance assertions. The deployed Solana
+executable matches 0.5.1. Its new genesis and ProgramData identity belong in the
+consumer profile. The table lists installed pairs only.
 
 **Temporary compatibility:** retain Sandbox and Testnet until each deployment is
 explicitly retired or migrated. Publishing a new RC alone does not remove their
