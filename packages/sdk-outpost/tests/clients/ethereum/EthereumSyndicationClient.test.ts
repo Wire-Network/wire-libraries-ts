@@ -3,7 +3,10 @@ import type {
   LiqEthToken,
   SyndicationPool
 } from "@wireio/outpost-ethereum-artifacts"
-import { JsonRpcProvider, Wallet } from "ethers"
+import * as current from "@wireio/outpost-ethereum-artifacts"
+import * as sandbox from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
+import * as testnet from "@wireio/outpost-ethereum-artifacts-v0-4-3"
+import { JsonRpcProvider, Wallet, toBeHex } from "ethers"
 import { EthereumSyndicationClient } from "@wireio/sdk-outpost/clients/ethereum/EthereumSyndicationClient"
 
 const TokenAddress = "0x0000000000000000000000000000000000000011",
@@ -60,6 +63,67 @@ function fixture(withMinimum = false) {
 }
 
 describe("Ethereum syndication", () => {
+  it.each(
+    [current, sandbox, testnet].map(bindings => ({
+      version: bindings.EthereumOutpostArtifactManifest.package.version,
+      bindings
+    }))
+  )(
+    "reads the $version deposit fee at the supply block using generated contracts",
+    async ({ bindings }) => {
+      const provider = new JsonRpcProvider("https://example.invalid"),
+        manager = bindings.DepositManager__factory.connect(
+          PoolAddress,
+          provider
+        ),
+        token = bindings.LiqEthToken__factory.connect(TokenAddress, provider),
+        custody = bindings.SyndicationPool__factory.connect(
+          PoolAddress,
+          provider
+        ),
+        client = new EthereumSyndicationClient(
+          manager,
+          token,
+          custody,
+          provider
+        ),
+        amount = (1n << 80n) + 1n,
+        call = jest
+          .spyOn(provider, "call")
+          .mockResolvedValueOnce(toBeHex(1n, 32))
+          .mockResolvedValueOnce(toBeHex(3n, 32))
+          .mockResolvedValueOnce(toBeHex(0n, 32))
+          .mockRejectedValueOnce(new Error("Supply unavailable"))
+      jest
+        .spyOn(provider, "getBlockNumber")
+        .mockResolvedValueOnce(42)
+        .mockResolvedValue(43)
+      await expect(client.quoteDepositBudget(amount)).resolves.toMatchObject({
+        protocolFee: 3n,
+        expectedLiquidAmount: amount - 3n
+      })
+      await expect(client.quoteDepositBudget(amount)).resolves.toMatchObject({
+        protocolFee: 0n,
+        expectedLiquidAmount: amount
+      })
+      const supply = token.totalSupply.fragment.selector
+      expect(
+        call.mock.calls.map(([{ blockTag, to, data }]) => [blockTag, to, data])
+      ).toEqual([
+        [42, TokenAddress, supply],
+        [
+          42,
+          PoolAddress,
+          manager.interface.encodeFunctionData("procFee", [amount])
+        ],
+        [43, TokenAddress, supply]
+      ])
+      await expect(client.quoteDepositBudget(amount)).rejects.toThrow(
+        "Supply unavailable"
+      )
+    }
+  )
+
   it("quotes first mint without a fee and subsequent mint with the configured fee", async () => {
     const { client, token, deposit } = fixture()
     token.totalSupply.mockResolvedValueOnce(0n)

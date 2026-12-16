@@ -10,19 +10,35 @@ import {
   liqsolCoreIdl,
   type LiqsolCore
 } from "@wireio/outpost-solana-artifacts"
+import {
+  liqsolCoreIdl as sandboxIdl,
+  type LiqsolCore as SandboxCore
+} from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
+import {
+  liqsolCoreIdl as testnetIdl,
+  type LiqsolCore as TestnetCore
+} from "@wireio/outpost-solana-artifacts-v0-4-2"
 import { SlugName } from "@wireio/sdk-core"
-import { type SolanaSyndicationState } from "@wireio/sdk-outpost"
+import type {
+  SolanaCoreProgram,
+  SolanaSyndicationState
+} from "@wireio/sdk-outpost"
 import { SolanaSyndicationClient } from "@wireio/sdk-outpost/clients/solana/SolanaSyndicationClient"
 
 /** Build real producer-IDL instructions against an in-memory readiness fixture. */
-function fixture(mockRead = true, depositFeeMultiplier = 2) {
+function fixture(
+  mockRead = true,
+  depositFeeMultiplier = 2,
+  createProgram: (provider: AnchorProvider) => SolanaCoreProgram = provider =>
+    new Program<LiqsolCore>(liqsolCoreIdl, provider)
+) {
   const wallet = new Wallet(Keypair.generate()),
     provider = new AnchorProvider(
       new Connection("https://example.invalid"),
       wallet,
       {}
     ),
-    program = new Program<LiqsolCore>(liqsolCoreIdl, provider),
+    program = createProgram(provider),
     client = new SolanaSyndicationClient(program, {
       tokenProgramAddress: Keypair.generate().publicKey.toBase58(),
       transferHookProgramAddress: Keypair.generate().publicKey.toBase58()
@@ -95,37 +111,79 @@ function fixture(mockRead = true, depositFeeMultiplier = 2) {
 }
 
 describe("Solana syndication", () => {
-  it("reads pricing in one slot and retains raw ring order and full-width rates", async () => {
-    const { client, user, pricing, history } = fixture(),
-      addresses = client.addresses(user),
-      max = (1n << 64n) - 1n
-    history.mockResolvedValue({
-      currentIndex: 1,
-      totalEntriesAdded: new BN(max.toString()),
-      maxEntries: 2,
-      entries: [max, 0n].map(rate => ({
-        timestamp: new BN(0),
-        scaledRate: new BN(rate.toString())
-      })),
-      bump: 0
-    })
-    expect(await client.readDepositPricing()).toEqual({
-      slot: 123,
-      minUserDeposit: 17n,
-      depositFeeMultiplier: 2,
-      history: {
+  it.each([
+    {
+      name: "Devnet",
+      createProgram: (provider: AnchorProvider) =>
+        new Program<LiqsolCore>(liqsolCoreIdl, provider)
+    },
+    {
+      name: "Sandbox",
+      createProgram: (provider: AnchorProvider) =>
+        new Program<SandboxCore>(sandboxIdl, provider)
+    },
+    {
+      name: "Testnet",
+      createProgram: (provider: AnchorProvider) =>
+        new Program<TestnetCore>(testnetIdl, provider)
+    }
+  ])(
+    "reads $name pricing in one slot and retains raw ring order and full-width rates",
+    async ({ createProgram }) => {
+      const { client, user, pricing, history } = fixture(
+          true,
+          2,
+          createProgram
+        ),
+        addresses = client.addresses(user),
+        max = (1n << 64n) - 1n
+      history.mockResolvedValue({
         currentIndex: 1,
-        totalEntriesAdded: max,
+        totalEntriesAdded: new BN(max.toString()),
         maxEntries: 2,
-        scaledRates: [max, 0n]
-      }
-    })
-    expect(pricing).toHaveBeenCalledTimes(1)
-    expect(pricing).toHaveBeenCalledWith([
-      addresses.globalConfig,
-      addresses.payRateHistory
-    ])
-  })
+        entries: [max, 0n].map(rate => ({
+          timestamp: new BN(0),
+          scaledRate: new BN(rate.toString())
+        })),
+        bump: 0
+      })
+      expect(await client.readDepositPricing()).toEqual({
+        slot: 123,
+        minUserDeposit: 17n,
+        depositFeeMultiplier: 2,
+        history: {
+          currentIndex: 1,
+          totalEntriesAdded: max,
+          maxEntries: 2,
+          scaledRates: [max, 0n]
+        }
+      })
+      expect(pricing).toHaveBeenCalledTimes(1)
+      expect(pricing).toHaveBeenCalledWith([
+        addresses.globalConfig,
+        addresses.payRateHistory
+      ])
+      history.mockResolvedValue({
+        currentIndex: 1,
+        totalEntriesAdded: new BN(3),
+        maxEntries: 2,
+        entries: [50_000_000_000, 0].map(rate => ({
+          timestamp: new BN(0),
+          scaledRate: new BN(rate)
+        })),
+        bump: 0
+      })
+      await expect(client.quoteDepositBudget(100n)).resolves.toMatchObject({
+        depositAmount: 90n,
+        protocolFee: 9n,
+        unspentBudget: 1n
+      })
+      pricing.mockRejectedValueOnce(new Error("Pricing unavailable"))
+      await expect(client.quoteDepositBudget(100n)).rejects.toThrow(
+        "Pricing unavailable"
+      )
+    }
+  )
 
   it("rejects missing, foreign, swapped or malformed pricing accounts", async () => {
     const { client, pricing, program, history } = fixture(),
