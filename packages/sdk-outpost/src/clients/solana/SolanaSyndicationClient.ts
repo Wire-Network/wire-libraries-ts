@@ -267,11 +267,15 @@ export class SolanaSyndicationClient {
         this.coreAddress(Seed.globalConfig),
         this.coreAddress(Seed.payRateHistory)
       ])
+    if (!Number.isSafeInteger(context.slot) || context.slot < 0)
+      throw new Error("Invalid liqSOL pricing slot")
     if (
       !configInfo?.owner.equals(programId) ||
-      !historyInfo?.owner.equals(programId)
+      configInfo.executable ||
+      !historyInfo?.owner.equals(programId) ||
+      historyInfo.executable
     )
-      throw new Error("Missing or incorrectly owned liqSOL pricing account")
+      throw new Error("Missing or invalid liqSOL pricing account")
 
     const config = coder.accounts.decode<
         Awaited<ReturnType<typeof this.program.account.globalConfig.fetch>>

@@ -194,8 +194,17 @@ describe("Solana syndication", () => {
         []
       )
     if (!config || !rates) throw new Error("Missing pricing fixture")
+    pricing.mockResolvedValueOnce({
+      context: { slot: -1 },
+      value: [config, rates]
+    })
+    await expect(client.readDepositPricing()).rejects.toThrow("pricing slot")
     for (const value of [
       [null, rates],
+      [{ ...config, executable: true }, rates],
+      [config, { ...rates, executable: true }],
+      [{ ...config, owner: Keypair.generate().publicKey }, rates],
+      [config, { ...rates, data: rates.data.subarray(0, 9) }],
       [config, null],
       [config, { ...rates, owner: Keypair.generate().publicKey }],
       [rates, config]
