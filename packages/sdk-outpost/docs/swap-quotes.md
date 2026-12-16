@@ -1,9 +1,8 @@
 # Reusable swap quote helpers and provider contract
 
-This is the first quote-building slice, not an executable cross-chain router.
-The helpers below are implemented in this source change; the HTTP response
-design is a draft for a later service. Source changes do not establish npm
-publication or deployment.
+Use these helpers to price individual legs and two-pool trades on Wire.
+The HTTP response below is a proposed provider contract. A quote does not
+reserve capacity or execute a cross-chain transfer.
 
 ## Implemented helpers
 
@@ -13,10 +12,10 @@ publication or deployment.
 | Core `contracts.sysio.synd.quoteDesyndication({ config, request })` | Generated `SysioSyndSyndConfigType` and `SysioSyndQuotedesyndAction` → generated fee/net shape with exact string fields | Mirrors `quotedesynd`: pair match, asset range, gross minimum, percentage floor, flat fee, positive net. Does not check bucket, links or pause |
 | Outpost `client.syndication.quoteDepositBudget(budget)`             | Native `bigint` budget → `NativeDepositBudgetQuote`, same method/result on ETH and SOL                                  | No signing or wallet balance required; gas, rent, readiness, state drift and share rounding are separate                                       |
 
-The existing depot `quoteSwap` and `quoteSwapRoute` remain the owners of pool
-and two-hop calculations. Swap and LP output minima use the same Core tolerance
-helper. The existing `getSyndicationAllowance` remains an observation, not
-reserved throughput.
+Core prices single-pool and two-hop trades with `quoteSwap` and
+`quoteSwapRoute`. Swap and LP output
+minima use the same tolerance helper. `getSyndicationAllowance` projects the
+observed release or return budget from depot block time.
 
 ### Reuse and composition
 
@@ -203,9 +202,10 @@ exact resource reuse still need infra confirmation.
 
 - [Sysio fee/minimum rules](https://github.com/Wire-Network/wire-sysio/blob/b9639521da8ea5d36f01203d49557f5545d01abf/contracts/sysio.synd/src/sysio.synd.cpp#L463-L492).
 - [Solana deposit principal plus fee](https://github.com/Wire-Network/wire-solana/blob/c6d871da1fc2bb926e445f18f25f969354624bc8/programs/liqsol-core/src/instructions/deposit/deposit_handler.rs).
-- [Ethereum native pool proposal](https://github.com/Wire-Network/wire-ethereum/pull/347)
-  and [Solana native pool](https://github.com/Wire-Network/wire-solana/pull/625)
-  are separate producer work.
+- [Ethereum native pool](https://github.com/Wire-Network/wire-ethereum/pull/347)
+  and [Solana native pool](https://github.com/Wire-Network/wire-solana/pull/625),
+  including the [Solana pricing helper](https://github.com/Wire-Network/wire-solana/pull/640).
+  Pool support requires a matching artifact package and verified deployment.
 
 Deterministic regressions cover rounding, large integers, gross minima,
 nonpositive net, exact SOL budget maximality, fee-free/fee-charged ETH, RPC

@@ -12,6 +12,7 @@ import {
 } from "ethers"
 
 import {
+  EthereumNodeCommitStatus,
   EthereumNodeOwnerClient,
   EthereumNodeOwnerTier,
   type EthereumNodeOwnerCommitRequest
@@ -21,6 +22,7 @@ const BarAddress = "0x18E317A7D70d8fBf8e6E893616b52390EbBdb629",
   TokenContractAddress = "0x5c74c94173F05dA1720953407cbb920F3DF9f887",
   CommitTransactionHash = `0x${"11".repeat(32)}`,
   ApprovalTransactionHash = `0x${"22".repeat(32)}`,
+  TrackedCommitId = `0x${"44".repeat(32)}`,
   TestPrivateKey = `0x${"33".repeat(32)}`,
   WireAccountName = "nodeowner",
   WireAccount = Name.from(WireAccountName),
@@ -68,7 +70,8 @@ function transactionFixture(
 /** Create generated BAR and IERC-1155 fixtures for one node-owner flow. */
 function contractFixtures(
   approved = true,
-  tokenContractAddress = TokenContractAddress
+  tokenContractAddress = TokenContractAddress,
+  additionalLogs: readonly EventLog[] = []
 ) {
   const wallet = new Wallet(TestPrivateKey),
     committedEvent = {
@@ -81,7 +84,8 @@ function contractFixtures(
       ]
     } as unknown as EventLog,
     commitTransaction = transactionFixture(CommitTransactionHash, [
-      committedEvent
+      committedEvent,
+      ...additionalLogs
     ]),
     approvalTransaction = transactionFixture(ApprovalTransactionHash),
     bar = {
@@ -171,6 +175,30 @@ describe("EthereumNodeOwnerClient", () => {
     expect(commitTransaction.wait).toHaveBeenCalledWith(1)
   })
 
+  it("returns the commitment ID emitted by BAR", async () => {
+    const trackedLog = {
+        eventName: "NodeCommitTracked",
+        address: BarAddress,
+        args: [TrackedCommitId]
+      } as unknown as EventLog,
+      otherEmitter = {
+        ...trackedLog,
+        address: TokenContractAddress,
+        args: [CommitTransactionHash]
+      } as unknown as EventLog,
+      { wallet, bar } = contractFixtures(true, TokenContractAddress, [
+        otherEmitter,
+        trackedLog
+      ]),
+      client = new EthereumNodeOwnerClient(bar, wallet)
+
+    await expect(
+      client.commit(
+        commitRequest(wallet, EthereumNodeOwnerTier.T2, WireAccountName)
+      )
+    ).resolves.toMatchObject({ commitId: TrackedCommitId })
+  })
+
   it("confirms ERC-1155 approval before committing when required", async () => {
     const { wallet, bar, token, approvalTransaction } = contractFixtures(false),
       client = new EthereumNodeOwnerClient(bar, wallet)
@@ -193,10 +221,7 @@ describe("EthereumNodeOwnerClient", () => {
 
   it("rejects provider-only writes and depositor keys from another signer", async () => {
     const { wallet, bar } = contractFixtures(),
-      providerClient = new EthereumNodeOwnerClient(
-        bar,
-        new JsonRpcProvider()
-      ),
+      providerClient = new EthereumNodeOwnerClient(bar, new JsonRpcProvider()),
       signerClient = new EthereumNodeOwnerClient(bar, wallet),
       otherWallet = Wallet.createRandom(),
       request = {
@@ -289,5 +314,87 @@ describe("EthereumNodeOwnerClient", () => {
     await expect(
       new EthereumNodeOwnerClient(bar, wallet).canonicalTokenContractAddress()
     ).rejects.toThrow("no canonical WireNodes contract")
+  })
+})
+
+describe("tracked BAR commitments", () => {
+  test.each([undefined, false, true])(
+    "reports the BAR tracking capability (flag=%j)",
+    async enabled => {
+      const hasFunction = jest.fn(() => enabled !== undefined),
+        staticCall = jest.fn(async () => enabled),
+        getFunction = jest.fn(() => ({ staticCall })),
+        client = new EthereumNodeOwnerClient(
+          { interface: { hasFunction }, getFunction } as unknown as BAR,
+          new JsonRpcProvider()
+        )
+
+      await expect(client.trackedRegistrationEnabled()).resolves.toBe(
+        enabled === true
+      )
+      expect(hasFunction).toHaveBeenCalledWith("trackedNodeCommits")
+      if (enabled === undefined) {
+        expect(getFunction).not.toHaveBeenCalled()
+      } else {
+        expect(getFunction).toHaveBeenCalledWith("trackedNodeCommits")
+      }
+    }
+  )
+
+  test.each([0n, 5n])("handles an absent or invalid status %s", async state => {
+    const staticCall = jest.fn(async () => [
+        ZeroAddress,
+        ZeroAddress,
+        0n,
+        state,
+        ""
+      ]),
+      bar = { getFunction: jest.fn(() => ({ staticCall })) } as unknown as BAR,
+      result = new EthereumNodeOwnerClient(
+        bar,
+        new JsonRpcProvider()
+      ).trackedCommit(TrackedCommitId)
+
+    if (state === 0n) {
+      await expect(result).resolves.toBeNull()
+    } else {
+      await expect(result).rejects.toThrow(
+        "BAR returned an unknown tracked commit status"
+      )
+    }
+  })
+
+  test("reads and refunds the exact rejected commitment", async () => {
+    const signer = new Wallet(TestPrivateKey)
+    const staticCall = jest.fn(async () => [
+      signer.address,
+      TokenContractAddress,
+      2n,
+      3n,
+      WireAccountName
+    ])
+    const send = jest.fn(async () => transactionFixture(CommitTransactionHash))
+    const getFunction = jest
+      .fn()
+      .mockImplementation((name: string) =>
+        name === "nodeCommits" ? { staticCall } : { send }
+      )
+    const client = new EthereumNodeOwnerClient(
+      { getFunction } as unknown as BAR,
+      signer
+    )
+    expect(await client.trackedCommit(TrackedCommitId)).toEqual({
+      depositor: signer.address,
+      tokenContractAddress: TokenContractAddress,
+      tokenId: EthereumNodeOwnerTier.T2,
+      status: EthereumNodeCommitStatus.Rejected,
+      wireAccountName: WireAccountName
+    })
+    expect(staticCall).toHaveBeenCalledWith(TrackedCommitId)
+    expect(await client.refundTrackedCommit(TrackedCommitId)).toMatchObject({
+      hash: CommitTransactionHash
+    })
+    expect(getFunction).toHaveBeenCalledWith("refundNodeCommit")
+    expect(send).toHaveBeenCalledWith(TrackedCommitId)
   })
 })

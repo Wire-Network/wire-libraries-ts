@@ -219,6 +219,14 @@ WIRE claim are separate actions. `externalWalletIdentity(publicKey)` exposes the
 same validated EM/ED native-address derivation without an RPC call.
 
 
+## Syndication settlement
+
+Read `synd.tables.ledger` through the system contract client. Match both
+`chain_code` and `token_code`. A positive `unsettled_invalid` means Wire must
+finish settling invalid envelopes before issuing new underwriting requests
+for that pair. Existing bonds and releases have their own status. Older
+deployments can omit the counter. See [Sysio #930](https://github.com/Wire-Network/wire-sysio/pull/930).
+
 ## Desyndication request decoding
 
 `contracts.sysio.synd.decodeDesyndicateLIQ(queueout)` accepts generated

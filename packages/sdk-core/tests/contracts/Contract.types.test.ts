@@ -44,6 +44,10 @@ test.each(["cjs", "esm"])(
         const tableFlags: Flag[] = (await table.rows()).rows
         // @ts-expect-error first() resolves to null for an empty page.
         const firstFlag: Flag = await table.first()
+        const ledger = getSysioContract(SysioContractName.synd).tables.ledger
+        const unsettled: number[] = (await ledger.query()).rows.map(
+          row => row.unsettled_invalid
+        )
         const epochstate = getSysioContract(SysioContractName.epoch).tables
           .epochstate
         const paused: boolean[] = (await epochstate.query()).rows.map(
@@ -68,7 +72,8 @@ test.each(["cjs", "esm"])(
         return [
           ...tableFlags.map(flag => flag.active),
           ...paused,
-          checkedPaused
+          checkedPaused,
+          unsettled.some(count => count > 0)
         ]
       }
     `

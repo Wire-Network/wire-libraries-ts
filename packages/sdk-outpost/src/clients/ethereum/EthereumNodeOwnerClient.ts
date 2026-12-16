@@ -8,8 +8,10 @@ import {
   getBigInt,
   getBytes,
   hexlify,
+  isHexString,
   type BigNumberish,
   type BytesLike,
+  type ContractTransactionResponse,
   type EventLog,
   type Log,
   type Provider,
@@ -21,6 +23,8 @@ import { assertEthereumSigner } from "./Connection.js"
 
 const ConfirmationCount = 1,
   NodeCommittedEventName = "NodeCommitted",
+  NodeCommitTrackedEventName = "NodeCommitTracked",
+  CommitIdByteLength = 32,
   UncompressedPublicKeyByteLength = 65,
   UncompressedPublicKeyPrefix = 4,
   NodeOwnerAccountNameAlphabet = /^[a-z1-5]*$/
@@ -110,6 +114,36 @@ export interface EthereumNodeOwnerCommitSubmission {
   approvalTransactionId?: string
   /** Confirmed BAR event proving the submitted registration. */
   committed: EthereumNodeCommittedEvent
+  /** Commitment ID for a tracked BAR registration, when emitted. */
+  commitId?: string
+}
+
+/** Lifecycle states stored by BAR for an individual tracked registration. */
+export enum EthereumNodeCommitStatus {
+  /** The commitment ID has no record. */
+  Unknown = 0,
+  /** BAR holds the token and awaits the depot's result. */
+  Pending = 1,
+  /** The depot accepted the registration. */
+  Accepted = 2,
+  /** The depot rejected the registration and the depositor can claim a refund. */
+  Rejected = 3,
+  /** BAR returned the committed token to the depositor. */
+  Refunded = 4
+}
+
+/** Escrow record for one tracked BAR registration. */
+export interface EthereumTrackedNodeCommit {
+  /** Address entitled to claim a refund for a rejected registration. */
+  depositor: string
+  /** WireNodes ERC-1155 contract that supplied the committed token. */
+  tokenContractAddress: string
+  /** WireNodes token ID and node-owner tier. */
+  tokenId: EthereumNodeOwnerTier
+  /** Current commitment lifecycle state. */
+  status: EthereumNodeCommitStatus
+  /** WIRE account submitted for registration. */
+  wireAccountName: string
 }
 
 /** Node-owner slot reads, approval, and registration for one verified outpost. */
@@ -119,6 +153,43 @@ export class EthereumNodeOwnerClient {
     private readonly bar: BAR,
     private readonly connection: Provider | Signer
   ) {}
+
+  /** Whether this deployed BAR accepts per-commit tracked registrations. */
+  async trackedRegistrationEnabled(): Promise<boolean> {
+    return (
+      this.bar.interface.hasFunction("trackedNodeCommits") &&
+      (await this.bar.getFunction("trackedNodeCommits").staticCall())
+    )
+  }
+
+  /** Read the tracked commit and its refund recipient, or return null for an unknown ID. */
+  async trackedCommit(commitId: string): Promise<EthereumTrackedNodeCommit> {
+    const [depositor, tokenContractAddress, tier, state, wireAccountName] =
+      await this.bar.getFunction("nodeCommits").staticCall(commitId)
+    const status = Number(state)
+    if (status === EthereumNodeCommitStatus.Unknown) return null
+    if (
+      !Number.isInteger(status) ||
+      status < EthereumNodeCommitStatus.Pending ||
+      status > EthereumNodeCommitStatus.Refunded
+    )
+      throw new Error("BAR returned an unknown tracked commit status.")
+    return {
+      depositor: getAddress(depositor),
+      tokenContractAddress: getAddress(tokenContractAddress),
+      tokenId: EthereumNodeOwnerClient.nodeOwnerTier(tier),
+      status,
+      wireAccountName
+    }
+  }
+
+  /** Request BAR to refund exactly one rejected commit to its recorded depositor. */
+  async refundTrackedCommit(
+    commitId: string
+  ): Promise<ContractTransactionResponse> {
+    this.assertSigner()
+    return this.bar.getFunction("refundNodeCommit").send(commitId)
+  }
 
   /** Resolve the governance-configured canonical WireNodes contract. */
   async canonicalTokenContractAddress(): Promise<string> {
@@ -150,7 +221,7 @@ export class EthereumNodeOwnerClient {
 
   /**
    * Refuse a name the depot would reject, approve BAR when needed, commit one
-   * WireNodes unit, and return its event.
+   * WireNodes unit, and return its event and tracked commitment ID when emitted.
    */
   async commit(
     request: EthereumNodeOwnerCommitRequest
@@ -183,12 +254,18 @@ export class EthereumNodeOwnerClient {
         this.wireKey(request.wirePublicKey),
         depositorPublicKey
       ),
-      receipt = await transaction.wait(ConfirmationCount)
+      receipt = await transaction.wait(ConfirmationCount),
+      committed = EthereumNodeOwnerClient.committedEvent(receipt?.logs),
+      commitId = EthereumNodeOwnerClient.trackedCommitId(
+        receipt?.logs,
+        barAddress
+      )
 
     return {
       transactionId: transaction.hash,
       approvalTransactionId,
-      committed: EthereumNodeOwnerClient.committedEvent(receipt?.logs)
+      committed,
+      ...(commitId ? { commitId } : {})
     }
   }
 
@@ -221,6 +298,29 @@ export class EthereumNodeOwnerClient {
       tokenContractAddress: getAddress(tokenContractAddress),
       wireAccountName
     }
+  }
+
+  /** Read the tracked commitment ID emitted by this BAR contract. */
+  private static trackedCommitId(
+    events: readonly (EventLog | Log)[] | undefined,
+    barAddress: string
+  ): string | undefined {
+    const emitter = barAddress.toLowerCase(),
+      event = events?.find(
+        candidate =>
+          "eventName" in candidate &&
+          candidate.eventName === NodeCommitTrackedEventName &&
+          candidate.address.toLowerCase() === emitter
+      )
+    if (!event || !("args" in event)) return undefined
+
+    const commitId = event.args[0]
+    if (!isHexString(commitId, CommitIdByteLength)) {
+      throw new Error(
+        "Confirmed BAR transaction emitted an invalid commitment ID."
+      )
+    }
+    return commitId
   }
 
   /** Require a connected EVM signer for node-owner writes. */
