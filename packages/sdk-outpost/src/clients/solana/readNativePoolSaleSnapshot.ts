@@ -19,6 +19,7 @@ import {
   liqSwapIdl
 } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 
+import { NativePoolName } from "../../deployments/index.js"
 import type { SolanaSaleSnapshot } from "../../quotes/createSolanaSalePricing.js"
 import { SolanaSeeds, solanaProgramAddress } from "./Addresses.js"
 import type { SolanaOutpostClient } from "./SolanaOutpostClient.js"
@@ -56,7 +57,9 @@ export async function readNativePoolSaleSnapshot(
   client: SolanaOutpostClient,
   authority: PublicKey
 ): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">> {
-  const program = new PublicKey(client.profile.solana.programs.liqSwap.address),
+  const program = new PublicKey(
+      client.profile.solana.programs[NativePoolName.liqSwap].address
+    ),
     pool = solanaProgramAddress(program, PoolSeed, authority.toBuffer()),
     vault = solanaProgramAddress(program, NativeVaultSeed, pool.toBuffer()),
     shares = solanaProgramAddress(program, ShareMintSeed, pool.toBuffer()),

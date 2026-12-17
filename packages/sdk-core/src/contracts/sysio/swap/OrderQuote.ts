@@ -62,7 +62,7 @@ export interface SwapOrderQuote {
   grossReturn: bigint
   /** Desyndication fee and net release as exact decimal shadow-unit strings. */
   desyndication: ReturnType<typeof quoteDesyndication>
-  /** Candidate max_fee in destination shadow units, equal to the quoted fee. */
+  /** Candidate max_fee covering better fills up to the configured outbound burst. */
   maximumFee: bigint
   /** Candidate min_return in net destination shadow LIQ, checked again after fees. */
   minimumReturn: ExtendedAsset
@@ -88,16 +88,35 @@ export interface SwapOrderSettlementQuoteOptions {
   settlementMargin?: bigint
 }
 
-/** The v4 bootstrap pairs and each outpost's token units per shadow unit. */
-const OrderOutposts = {
-  ethereum: {
-    chainCode: "ETHEREUM",
-    shadow: "9,LIQETH",
-    scale: 1_000_000_000n
-  },
-  solana: { chainCode: "SOLANA", shadow: "9,LIQSOL", scale: 1n }
+/** Slugs of the two order outposts in the depot chain registry. */
+enum OrderChain {
+  ETHEREUM = "ETHEREUM",
+  SOLANA = "SOLANA"
+}
+
+/** Fixed depot symbols for the v4 order route. */
+const OrderSymbol = {
+  LIQETH: "9,LIQETH",
+  LIQSOL: "9,LIQSOL",
+  WIRE: "9,WIRE"
 } as const
-const OrderBridge = "9,WIRE"
+
+/** Native payout granularity is independent of the token's shadow conversion. */
+const WeiPerGwei = 1_000_000_000n,
+  OrderOutposts = {
+    ethereum: {
+      chainCode: OrderChain.ETHEREUM,
+      shadow: OrderSymbol.LIQETH,
+      liquidUnitsPerShadow: 1_000_000_000n,
+      nativeSettlementUnit: WeiPerGwei
+    },
+    solana: {
+      chainCode: OrderChain.SOLANA,
+      shadow: OrderSymbol.LIQSOL,
+      liquidUnitsPerShadow: 1n,
+      nativeSettlementUnit: 1n
+    }
+  } as const
 
 /** Resolve precision and identity together so a swapped policy cannot change units. */
 function orderOutpost(symbol: Asset.Symbol) {
@@ -123,7 +142,7 @@ function assertOrderPool(
       SysioContractDefinitions[SysioContractName.liq].account ||
     pool2.contract !==
       SysioContractDefinitions[SysioContractName.token].account ||
-    !Asset.from(pool2.quantity).symbol.equals(OrderBridge) ||
+    !Asset.from(pool2.quantity).symbol.equals(OrderSymbol.WIRE) ||
     chainSlugValue(config.token_code) !== chainSlugValue(shadow.name)
   )
     throw new Error("Order policy and LIQ/WIRE pool must match")
@@ -186,8 +205,8 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
   )
     throw new Error("Order policy chain must match its LIQ token")
 
-  const grossCredit = expectedReceipt / sourceOutpost.scale,
-    minimumCredit = ceil(minimumMint, sourceOutpost.scale)
+  const grossCredit = expectedReceipt / sourceOutpost.liquidUnitsPerShadow,
+    minimumCredit = ceil(minimumMint, sourceOutpost.liquidUnitsPerShadow)
   if (grossCredit > SwapQuoteConstants.MaxAssetAmount)
     throw new Error("Source credit exceeds the asset range")
   if (grossCredit < minimumCredit)
@@ -200,14 +219,22 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     first = quoteSwap({ ...source, input, slippageBps: 0 }),
     second = quoteSwap({ ...destination, input: first.output, slippageBps: 0 }),
     grossReturn = units(Asset.from(second.output.quantity)),
-    desyndication = quoteDesyndication({
-      config,
-      request: {
-        chain_code: config.chain_code,
-        token_code: config.token_code,
-        quantity: grossReturn.toString()
-      }
-    }),
+    quoteReturn = (quantity: bigint) =>
+      quoteDesyndication({
+        config,
+        request: {
+          chain_code: config.chain_code,
+          token_code: config.token_code,
+          quantity: quantity.toString()
+        }
+      }),
+    desyndication = quoteReturn(grossReturn),
+    // A better fill can raise the percentage fee. The outbound bucket bounds
+    // every admissible gross return under this policy, even after a refill.
+    burst = unsigned(config.desynd_burst, SwapQuoteConstants.MaxAssetAmount),
+    maximumFee = BigInt(
+      burst > grossReturn ? quoteReturn(burst).fee : desyndication.fee
+    ),
     net = BigInt(desyndication.net),
     minimum = orderMinimum(net, upstreamSlippageBps),
     minimumReturn = poolAsset(second.output, minimum)
@@ -221,10 +248,10 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     second: { ...second, minimumOutput: minimumReturn },
     grossReturn,
     desyndication,
-    maximumFee: BigInt(desyndication.fee),
+    maximumFee,
     minimumReturn,
-    expectedDelivery: net * destinationOutpost.scale,
-    minimumDelivery: minimum * destinationOutpost.scale,
+    expectedDelivery: net * destinationOutpost.liquidUnitsPerShadow,
+    minimumDelivery: minimum * destinationOutpost.liquidUnitsPerShadow,
     slippageBps,
     upstreamSlippageBps
   }
@@ -244,9 +271,15 @@ export function quoteSwapOrderSettlement(
       nativeAtMinimumReturn,
       settlementMargin = 0n
     } = options,
-    { scale } = orderOutpost(Asset.from(order.minimumReturn.quantity).symbol),
-    minimum = orderMinimum(expectedNative, order.slippageBps, scale),
-    minimumNative = minimum * scale
+    { nativeSettlementUnit } = orderOutpost(
+      Asset.from(order.minimumReturn.quantity).symbol
+    ),
+    minimum = orderMinimum(
+      expectedNative,
+      order.slippageBps,
+      nativeSettlementUnit
+    ),
+    minimumNative = minimum * nativeSettlementUnit
   if (minimum > BigInt(UInt64.max.toString()))
     throw new Error("Native order minimum exceeds uint64")
   if (

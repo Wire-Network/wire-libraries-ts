@@ -23,6 +23,7 @@ import { liqSwapIdl } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 import {
   createSolanaSalePricing,
   NativePoolArtifactManifests,
+  NativePoolName,
   OutpostChainFamily,
   OutpostClient,
   parseOutpostDeploymentProfile,
@@ -58,13 +59,14 @@ function fixture() {
     ethereum,
     EthereumPackage
   )
-  profile.ethereum.contracts.LiqETHSplitParityPool = {
+  profile.ethereum.contracts[NativePoolName.LiqETHSplitParityPool] = {
     address: getAddress(toBeHex(901, 20)),
     implementationAddress: getAddress(toBeHex(902, 20)),
-    abiSha256: ethereum.contracts.LiqETHSplitParityPool.abiSha256,
+    abiSha256:
+      ethereum.contracts[NativePoolName.LiqETHSplitParityPool].abiSha256,
     implementationCodeSha256: sha256(
       createEthereumImplementationCode(
-        "LiqETHSplitParityPool",
+        NativePoolName.LiqETHSplitParityPool,
         ethereum,
         EthereumPackage
       )
@@ -78,7 +80,7 @@ function fixture() {
     solana.programs.liqsolCore.idlSha256
   profile.solana.programs.liqsolCore.programDataSha256 =
     sha256(coreData).slice(2)
-  profile.solana.programs.liqSwap = {
+  profile.solana.programs[NativePoolName.liqSwap] = {
     address: liqSwapIdl.address,
     programDataAddress: Keypair.generate().publicKey.toBase58(),
     idlSha256: solana.quoteHelper.idlSha256,
@@ -163,7 +165,9 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
   const { create, profile } = solanaFixture(),
     client = await create(),
     authority = Keypair.generate().publicKey,
-    program = new PublicKey(profile.solana.programs.liqSwap.address),
+    program = new PublicKey(
+      profile.solana.programs[NativePoolName.liqSwap].address
+    ),
     [pool, bump] = PublicKey.findProgramAddressSync(
       [Buffer.from("pool"), authority.toBuffer()],
       program
@@ -413,13 +417,14 @@ test("uses the verified V4 pool at one block and separates the ETH refund from r
 
 test("fails closed on a substituted pool ABI or implementation and keeps core-only access", async () => {
   const { profile, create } = ethereumFixture(),
-    pool = profile.ethereum.contracts.LiqETHSplitParityPool
+    pool = profile.ethereum.contracts[NativePoolName.LiqETHSplitParityPool]
   pool.abiSha256 = "0".repeat(64)
   await expect(create()).rejects.toThrow("ABI")
-  pool.abiSha256 = ethereum.contracts.LiqETHSplitParityPool.abiSha256
+  pool.abiSha256 =
+    ethereum.contracts[NativePoolName.LiqETHSplitParityPool].abiSha256
   pool.implementationCodeSha256 = "0".repeat(64)
   await expect(create()).rejects.toThrow("implementation code")
-  delete profile.ethereum.contracts.LiqETHSplitParityPool
+  delete profile.ethereum.contracts[NativePoolName.LiqETHSplitParityPool]
   const client = await create()
   expect(client.syndication).toBeDefined()
   expect(() => client.nativePool).toThrow("no verified")
@@ -499,22 +504,43 @@ test("uses the producer WASM with one-slot config and ring reads in both directi
   ).toThrow("MinimumNotSatisfied")
 })
 
+test("should require the preview WASM for both deposit quotes and transaction construction", async () => {
+  const { create } = solanaFixture(),
+    client = await create(),
+    { syndication } = client
+  jest.spyOn(syndication, "read").mockResolvedValue({
+    nativeBalance: 1_000n,
+    liquidBalance: 0n,
+    decimals: 9,
+    minimumDeposit: 1n,
+    minimumSyndication: 1n,
+    maximumSyndication: 1_000n,
+    depositEnabled: true,
+    postLaunch: true,
+    mapped: true,
+    paused: false
+  })
+  await expect(syndication.quoteDeposit(100n)).rejects.toThrow("quoteWasm")
+  await expect(syndication.quoteDepositBudget(100n)).rejects.toThrow(
+    "quoteWasm"
+  )
+  await expect(syndication.deposit(PublicKey.default, 100n, 1)).rejects.toThrow(
+    "quoteWasm"
+  )
+  expect(() => client.nativePool).toThrow("quoteWasm")
+})
+
 test("requires separate helper and deployed Solana program identities", async () => {
   const { profile, create } = solanaFixture(),
-    program = profile.solana.programs.liqSwap
+    program = profile.solana.programs[NativePoolName.liqSwap]
   await expect(create(quoteWasm.subarray(1))).rejects.toThrow(
     "checksum mismatch"
   )
-  const withoutWasm = await create()
-  await expect(
-    withoutWasm.syndication.quoteDepositBudget(100n)
-  ).rejects.toThrow("WASM")
-  expect(() => withoutWasm.nativePool).toThrow("WASM")
   program.programBinarySha256 = "0".repeat(64)
   await expect(create(quoteWasm)).rejects.toThrow("artifact program mismatch")
   program.idlSha256 = "0".repeat(64)
   await expect(create(quoteWasm)).rejects.toThrow("IDL")
-  delete profile.solana.programs.liqSwap
+  delete profile.solana.programs[NativePoolName.liqSwap]
   const core = await create(quoteWasm)
   expect(() => core.nativePool).toThrow("no verified")
   expect(core.syndication).toBeDefined()
@@ -532,7 +558,8 @@ test("retained suites cannot opt into a preview helper or a pool by supplying by
     options: { profile, provider }
   })
   expect(() => retained.nativePool).toThrow("no verified")
-  profile.solana.programs.liqSwap = fixture().solana.programs.liqSwap
+  profile.solana.programs[NativePoolName.liqSwap] =
+    fixture().solana.programs[NativePoolName.liqSwap]
   await expect(
     OutpostClient.create({ family, options: { profile, provider, quoteWasm } })
   ).rejects.toThrow("IDL")

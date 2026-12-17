@@ -3,11 +3,11 @@ import type {
   LiqEthToken,
   SyndicationPool
 } from "@wireio/outpost-ethereum-artifacts"
-import * as preview from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
-import * as current from "@wireio/outpost-ethereum-artifacts"
-import * as sandbox from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
-import * as testnet from "@wireio/outpost-ethereum-artifacts-v0-4-3"
 import { JsonRpcProvider, Wallet, toBeHex } from "ethers"
+import {
+  CurrentOutpostArtifactSuite,
+  RegisteredArtifactSuites
+} from "@wireio/sdk-outpost/artifacts/Registry"
 import { EthereumSyndicationClient } from "@wireio/sdk-outpost/clients/ethereum/EthereumSyndicationClient"
 
 const TokenAddress = "0x0000000000000000000000000000000000000011",
@@ -52,7 +52,7 @@ function fixture(withMinimum = false) {
     token as unknown as LiqEthToken,
     pool as unknown as SyndicationPool,
     wallet,
-    current.EthereumOutpostArtifactManifest
+    CurrentOutpostArtifactSuite.ethereum
   )
   return {
     client,
@@ -66,21 +66,24 @@ function fixture(withMinimum = false) {
 }
 
 describe("Ethereum syndication", () => {
-  it.each(
-    [preview, current, sandbox, testnet].map(bindings => ({
-      version: bindings.EthereumOutpostArtifactManifest.package.version,
-      bindings
-    }))
-  )(
+  it.each([
+    { version: "0.4.3", capped: false },
+    { version: "0.5.0-preview.1", capped: false },
+    { version: "0.5.2", capped: true },
+    { version: "0.6.0-preview.1", capped: true }
+  ])(
     "reads the $version deposit fee at the supply block using generated contracts",
-    async ({ bindings }) => {
-      const provider = new JsonRpcProvider("https://example.invalid"),
-        manager = bindings.DepositManager__factory.connect(
+    async ({ capped, version }) => {
+      const { ethereum } = RegisteredArtifactSuites.find(
+          suite => suite.ethereum.manifest.package.version === version
+        ),
+        provider = new JsonRpcProvider("https://example.invalid"),
+        manager = ethereum.factories.DepositManager.connect(
           PoolAddress,
           provider
         ),
-        token = bindings.LiqEthToken__factory.connect(TokenAddress, provider),
-        custody = bindings.SyndicationPool__factory.connect(
+        token = ethereum.factories.LiqEthToken.connect(TokenAddress, provider),
+        custody = ethereum.factories.SyndicationPool.connect(
           PoolAddress,
           provider
         ),
@@ -89,12 +92,11 @@ describe("Ethereum syndication", () => {
           token,
           custody,
           provider,
-          bindings.EthereumOutpostArtifactManifest
+          ethereum
         ),
         amount = 10n ** 19n,
         shares = 1_000n,
         fee = 10_000n,
-        capped = bindings === current || bindings === preview,
         expectedFee = capped ? shares : fee,
         managerToken = manager.liqEth.fragment.selector,
         supply = token.totalSupply.fragment.selector,
@@ -214,7 +216,14 @@ describe("Ethereum syndication", () => {
     expect(pool.syndicate).not.toHaveBeenCalled()
     await expect(client.quoteDepositBudget(0n)).rejects.toThrow("positive")
     deposit.procFee.mockResolvedValueOnce(20n)
-    await expect(client.quoteDepositBudget(20n)).rejects.toThrow("positive LIQ")
+    await expect(client.quoteDepositBudget(20n)).rejects.toMatchObject({
+      name: "NativeDepositRejected",
+      message: expect.stringContaining("positive LIQ")
+    })
+    deposit.procFee.mockResolvedValueOnce(-1n)
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
+      "exceeds the native deposit budget"
+    )
     deposit.procFee.mockRejectedValueOnce(new Error("Fee RPC unavailable"))
     await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
       "Fee RPC unavailable"

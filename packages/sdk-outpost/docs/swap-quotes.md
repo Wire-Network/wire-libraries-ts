@@ -97,8 +97,10 @@ const sale = await ethereum.nativePool.quoteLiqToNative(liqEthAtoms)
 `output` is in the destination's base units. Refill costs are included.
 A nominal liqETH quote precedes any recipient share rounding.
 
-**Solana** — Pass `options.quoteWasm` as a `Uint8Array` for preview pricing,
-including ordinary deposit quotes. In Node, resolve `SolanaQuoteWasmSpecifier`
+**Solana** — The preview requires `options.quoteWasm` as a `Uint8Array` for
+pool pricing and for `quoteDeposit`, `quoteDepositBudget` and `deposit`.
+The transaction builder rechecks the fee, even after a prior quote. Retained
+suites use their original fee calculation. In Node, resolve `SolanaQuoteWasmSpecifier`
 relative to the SDK entrypoint. In a browser, serve the matching producer's
 `NativePoolArtifactManifests.solana.quoteHelper.path`. The SDK checks the digest before
 instantiating the module. The package contains no pool executable. For
@@ -179,8 +181,9 @@ An Ethereum pool quote alone cannot establish a fill.
 
 These proposals assume receipt at par unless `expectedReceipt` is supplied,
 a single release tranche, half the tolerance upstream rounded down and zero
-additional settlement margin. The candidate fee cap is the quoted return
-fee. Set `upstreamSlippageBps` and `settlementMargin` when policy requires
+additional settlement margin. Use `desyndication.fee` for the expected cost.
+For admissible returns, `maximumFee` covers favorable fills up to the outbound
+burst while `minimumReturn` protects net LIQ. Set `upstreamSlippageBps` and `settlementMargin` when policy requires
 another split or more headroom. Round all order floors up to enforceable
 units, including the separate source guard. Check the final native floor
 once against the expected payout and the proceeds at minimum delivery.

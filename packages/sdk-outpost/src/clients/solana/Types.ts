@@ -51,7 +51,7 @@ export interface SolanaOutpostClientOptions {
   profile: OutpostDeploymentProfile
   /** Anchor provider for the target Solana cluster. */
   provider: AnchorProvider
-  /** Bytes from the selected producer's quoteHelper.path, needed only for preview pricing. */
+  /** Preview suites require the producer's quoteHelper bytes for pool pricing, quoteDeposit, quoteDepositBudget and deposit. */
   quoteWasm?: Uint8Array
 }
 

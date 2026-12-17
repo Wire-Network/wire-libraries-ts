@@ -62,6 +62,17 @@ describe("depot swap quote", () => {
     }
   )
 
+  test.each(["index", "account"] as const)(
+    "should reject an incomplete yield snapshot when %s was not read",
+    field => {
+      const input = options()
+      input.pool.yield_leg = { contract: "sysio.liq", sym: "9,LIQETH" }
+      input.yield = yieldState()
+      Reflect.deleteProperty(input.yield, field)
+      expect(() => quoteSwap(input)).toThrow(/snapshot/)
+    }
+  )
+
   test("requires an explicit yield snapshot and accepts a verified absent holder", () => {
     const input = options()
     input.pool.yield_leg = { contract: "sysio.liq", sym: "9,LIQETH" }

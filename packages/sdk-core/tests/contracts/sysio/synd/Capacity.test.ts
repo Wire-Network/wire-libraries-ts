@@ -1,4 +1,4 @@
-import { contracts, SysioContracts } from "@wireio/sdk-core"
+import { contracts, SlugName, SysioContracts } from "@wireio/sdk-core"
 
 const { getSyndicationAllowance } = contracts.sysio.synd
 const { SYNDICATION, DESYNDICATION } = SysioContracts.SysioSyndBucketDirection
@@ -47,6 +47,17 @@ test("projects elapsed seconds, clamps at burst and never mutates state", () => 
   ).toBe(100n)
   expect(JSON.stringify(input)).toBe(before)
 })
+test("should match equivalent packed and display slugs in bucket rows", () => {
+  const input = options()
+  Object.assign(input.bucket, {
+    chain_code: SlugName.from("SOLANA"),
+    token_code: { value: SlugName.from("LIQSOL").toString() }
+  })
+  expect(getSyndicationAllowance(input).available).toBe(40n)
+  Object.assign(input.bucket, { chain_code: { value: 0 } })
+  expect(() => getSyndicationAllowance(input)).toThrow(/slug/)
+})
+
 test("uses the outbound gross budget and accepts generated enum names", () => {
   const input = options()
   input.direction = DESYNDICATION

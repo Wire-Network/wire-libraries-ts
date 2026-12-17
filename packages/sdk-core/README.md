@@ -430,9 +430,12 @@ does no discovery, RPC or execution.
   tranches can reduce the total fee. Verify actual final credit against the
   committed input. A partial release cannot justify reducing accepted terms.
 - Check `grossCredit` against observed release capacity and `grossReturn`
-  against the full outbound allowance. `maximumFee` caps the desyndication fee
-  at the quoted amount. A higher gross return can increase the percentage fee
-  enough to exceed this cap. The
+  against the full outbound allowance. `desyndication.fee` is the expected cost.
+  For an admissible quote, `maximumFee` uses the fee at `desynd_burst`, the
+  largest gross return the current policy can admit. A better fill can then
+  pay a higher percentage fee without lowering the recipient's floor. Above
+  burst the quote retains the estimated fee for diagnostics only. Recheck
+  policy and capacity before using any proposed terms. The
   [order return](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1675-L1692)
   checks `minimumReturn` (`min_return`) again **after** the fee. Both the fee
   and return use destination shadow units.

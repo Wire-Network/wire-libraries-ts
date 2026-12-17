@@ -74,7 +74,10 @@ export function accruedPoolYield(options: SwapPoolSnapshot): bigint {
     ) {
       throw new Error("Yield leg must be the first pool leg")
     }
-    if (!options.yield)
+    if (
+      options.yield?.account === undefined ||
+      options.yield?.index === undefined
+    )
       throw new Error("Yield pool requires its holder and index snapshot")
     const { account, index } = options.yield,
       current = index ? unsigned(index.index, MaxYieldIndex) : 0n

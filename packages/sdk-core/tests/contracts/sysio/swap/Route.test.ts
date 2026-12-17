@@ -99,6 +99,9 @@ describe("two-pool route", () => {
     const input = options()
     input.input.quantity = "0.000000001 LIQETH"
     expect(() => quoteSwapRoute(input)).toThrow(SwapRouteMinimumError)
+    expect(() => quoteSwapRoute(input)).toThrow(
+      expect.objectContaining({ name: "SwapRouteMinimumError" })
+    )
     input.input.quantity = "-1.000000000 LIQETH"
     expect(() => quoteSwapRoute(input)).not.toThrow(SwapRouteMinimumError)
   })

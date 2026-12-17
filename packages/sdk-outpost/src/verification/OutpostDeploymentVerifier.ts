@@ -17,6 +17,7 @@ import {
 } from "../artifacts/SuiteCompatibility.js"
 import {
   EthereumContractName,
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
   type OutpostDeploymentProfile
@@ -25,9 +26,12 @@ import type { OutpostDeploymentVerificationInput } from "./Types.js"
 
 const EthereumContracts = [
     ...Object.values(EthereumContractName),
-    "LiqETHSplitParityPool"
+    NativePoolName.LiqETHSplitParityPool
   ] as const,
-  SolanaPrograms = [...Object.values(SolanaProgramName), "liqSwap"] as const,
+  SolanaPrograms = [
+    ...Object.values(SolanaProgramName),
+    NativePoolName.liqSwap
+  ] as const,
   EmptyEthereumCode = "0x",
   Eip1967ImplementationStorageSlot =
     "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
@@ -91,7 +95,9 @@ async function verifyEthereum(
     )
   }
 
-  const blockTag = profile.ethereum.contracts.LiqETHSplitParityPool
+  const blockTag = profile.ethereum.contracts[
+    NativePoolName.LiqETHSplitParityPool
+  ]
     ? await provider.getBlockNumber()
     : "latest"
   await Promise.all(
@@ -167,7 +173,7 @@ async function verifySolana(
   await Promise.all(
     SolanaPrograms.map(async programName => {
       const program = profile.solana.programs[programName]
-      if (programName === "liqSwap" && !program) return
+      if (programName === NativePoolName.liqSwap && !program) return
       const programAccount = await connection.getAccountInfo(
         new PublicKey(program.address)
       )
@@ -239,11 +245,11 @@ async function verifySolana(
           `Solana ${programName} ProgramData mismatch: expected ${program.programDataSha256}, received ${programDataSha256}`
         )
       }
-      if (programName === "liqSwap") {
+      if (programName === NativePoolName.liqSwap) {
         assertSolanaProgramBinary(
           programName,
           programDataAccount.data,
-          profile.solana.programs.liqSwap
+          profile.solana.programs[NativePoolName.liqSwap]
         )
         return
       }

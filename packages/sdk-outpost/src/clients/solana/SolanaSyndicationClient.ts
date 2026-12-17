@@ -335,7 +335,7 @@ export class SolanaSyndicationClient {
     return average * BigInt(depositFeeMultiplier)
   }
 
-  /** Quote the current contract fee using its five-entry circular average and ceiling rounding. */
+  /** Quote the fee with ceiling rounding. The preview requires options.quoteWasm. */
   async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
     assertDepositAmount(amount)
     return quoteDepositAtRate(amount, await this.depositFeeRate())
@@ -343,6 +343,7 @@ export class SolanaSyndicationClient {
 
   /**
    * Find the largest principal whose fee-inclusive debit fits this SOL budget.
+   * The preview requires options.quoteWasm.
    * Uses one fee-state read and exact inversion, not repeated RPC/binary search.
    * Unused budget stays in the wallet; gas, rent and mint rounding are separate.
    */
@@ -366,7 +367,7 @@ export class SolanaSyndicationClient {
     }
   }
 
-  /** Build one native deposit after rechecking its protocol fee; the caller owns signing/confirmation. */
+  /** Build a native deposit after rechecking its fee. The preview requires options.quoteWasm. The caller signs and confirms. */
   async deposit(user: PublicKey, amount: bigint, seed: number) {
     const state = await this.read(user)
     if (!state.depositEnabled || state.paused)

@@ -28,6 +28,7 @@ import { match } from "ts-pattern"
 
 import {
   EthereumContractName,
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
   type OutpostDeploymentProfile
@@ -55,6 +56,8 @@ export interface SolanaOutpostArtifactIdls {
 
 /** Ethereum producer bindings and manifest owned by one artifact release. */
 export interface EthereumOutpostArtifactSuite {
+  /** Whether this manager caps the protocol fee at outstanding token shares. */
+  readonly capDepositFeeAtTotalShares: boolean
   /** Exact producer manifest used for compatibility verification. */
   readonly manifest: EthereumProducerBindings["EthereumOutpostArtifactManifest"]
   /** Generated ethers v6 factories keyed by deployment identity. */
@@ -94,6 +97,7 @@ export interface OutpostArtifactInterfaceMismatch {
 /** Current producer package pair compiled into this SDK branch. */
 export const CurrentOutpostArtifactSuite = {
   ethereum: {
+    capDepositFeeAtTotalShares: true,
     manifest: EthereumOutpostArtifactManifest,
     factories: {
       [EthereumContractName.WithdrawalQueue]: WithdrawalQueue__factory,
@@ -116,6 +120,7 @@ export const CurrentOutpostArtifactSuite = {
 /** Paired bindings for the first release with both outpost pool clients. */
 export const NativePoolArtifactSuite = {
   ethereum: {
+    capDepositFeeAtTotalShares: true,
     manifest: EthereumV060Preview1.EthereumOutpostArtifactManifest,
     factories: {
       [EthereumContractName.WithdrawalQueue]:
@@ -143,11 +148,12 @@ export const NativePoolArtifactSuite = {
  * as soon as all supported deployments converge on the approved RC artifacts.
  * Select by verified artifact identity, never by environment labels.
  */
-const RegisteredOutpostArtifactSuites: readonly OutpostArtifactSuite[] = [
+export const RegisteredArtifactSuites: readonly OutpostArtifactSuite[] = [
   CurrentOutpostArtifactSuite,
   NativePoolArtifactSuite,
   {
     ethereum: {
+      capDepositFeeAtTotalShares: false,
       manifest: EthereumV050Preview1.EthereumOutpostArtifactManifest,
       factories: {
         [EthereumContractName.WithdrawalQueue]:
@@ -166,11 +172,14 @@ const RegisteredOutpostArtifactSuites: readonly OutpostArtifactSuite[] = [
     },
     solana: {
       manifest: SolanaV050Preview1ArtifactManifest,
-      idls: { [SolanaProgramName.liqsolCore]: solanaV050Preview1LiqsolCoreIdl }
+      idls: {
+        [SolanaProgramName.liqsolCore]: solanaV050Preview1LiqsolCoreIdl
+      }
     }
   },
   {
     ethereum: {
+      capDepositFeeAtTotalShares: false,
       manifest: EthereumV043.EthereumOutpostArtifactManifest,
       factories: {
         [EthereumContractName.WithdrawalQueue]:
@@ -197,17 +206,18 @@ function ethereumInterfaceMismatches(
   profile: OutpostDeploymentProfile,
   suite: OutpostArtifactSuite
 ): OutpostArtifactInterfaceMismatch[] {
-  const pool = profile.ethereum.contracts.LiqETHSplitParityPool,
+  const pool = profile.ethereum.contracts[NativePoolName.LiqETHSplitParityPool],
     expectedPool =
-      NativePoolArtifactSuite.ethereum.manifest.contracts.LiqETHSplitParityPool
-        .abiSha256
+      NativePoolArtifactSuite.ethereum.manifest.contracts[
+        NativePoolName.LiqETHSplitParityPool
+      ].abiSha256
   if (
     pool &&
     (suite !== NativePoolArtifactSuite || pool.abiSha256 !== expectedPool)
   ) {
     return [
       {
-        label: "Ethereum LiqETHSplitParityPool ABI",
+        label: `Ethereum ${NativePoolName.LiqETHSplitParityPool} ABI`,
         actual: pool.abiSha256,
         expected:
           suite === NativePoolArtifactSuite
@@ -237,7 +247,7 @@ function solanaInterfaceMismatches(
   profile: OutpostDeploymentProfile,
   suite: OutpostArtifactSuite
 ): OutpostArtifactInterfaceMismatch[] {
-  const pool = profile.solana.programs.liqSwap,
+  const pool = profile.solana.programs[NativePoolName.liqSwap],
     expectedPool = NativePoolArtifactSuite.solana.manifest.quoteHelper.idlSha256
   if (
     pool &&
@@ -245,7 +255,7 @@ function solanaInterfaceMismatches(
   ) {
     return [
       {
-        label: "Solana liqSwap IDL",
+        label: `Solana ${NativePoolName.liqSwap} IDL`,
         actual: pool.idlSha256,
         expected:
           suite === NativePoolArtifactSuite
@@ -291,7 +301,7 @@ export namespace OutpostArtifactRegistry {
   export function candidates(
     profile: OutpostDeploymentProfile
   ): readonly OutpostArtifactSuite[] {
-    return RegisteredOutpostArtifactSuites.filter(
+    return RegisteredArtifactSuites.filter(
       suite =>
         outpostArtifactInterfaceMismatches(
           profile,

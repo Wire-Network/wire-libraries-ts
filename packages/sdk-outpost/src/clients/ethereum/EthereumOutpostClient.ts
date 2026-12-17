@@ -7,6 +7,7 @@ import {
 } from "../../artifacts/Registry.js"
 import {
   EthereumContractName,
+  NativePoolName,
   OutpostChainFamily
 } from "../../deployments/index.js"
 import { OutpostDeploymentVerifier } from "../../verification/index.js"
@@ -67,7 +68,7 @@ export class EthereumOutpostClient {
       this.contract(EthereumContractName.LiqEthToken),
       this.contract(EthereumContractName.SyndicationPool),
       this.options.connection,
-      this.artifactSuite.ethereum.manifest
+      this.artifactSuite.ethereum
     )
   }
 
@@ -76,7 +77,7 @@ export class EthereumOutpostClient {
     const { contracts } = this.profile.ethereum
     if (
       this.artifactSuite !== NativePoolArtifactSuite ||
-      !contracts.LiqETHSplitParityPool
+      !contracts[NativePoolName.LiqETHSplitParityPool]
     )
       throw new Error("Deployment profile has no verified liqETH native pool")
     return new EthereumNativePoolClient(

@@ -74,7 +74,7 @@ describe("quoteSwapOrder", () => {
     expect(quote.second.output.quantity).toBe("0.828202626 LIQSOL")
     expect(quote.grossReturn).toBe(828_202_626n)
     expect(quote.desyndication).toEqual({ fee: "514101", net: "827688525" })
-    expect(quote.maximumFee).toBe(514_101n)
+    expect(quote.maximumFee).toBe(5_100_000n)
     expect(quote.expectedDelivery).toBe(827_688_525n)
     expect(quote.minimumReturn.quantity).toBe("0.823550083 LIQSOL")
     expect(quote.second.minimumOutput).toEqual(quote.minimumReturn)
@@ -82,6 +82,38 @@ describe("quoteSwapOrder", () => {
     expect(quote.minimumMint).toBe(995_000_000_000_000_000n)
     expect(quote.minimumCredit).toBe(995_000_000n)
     expect(input).toEqual(before)
+  })
+
+  test("should cover a better fill across a fee increment without lowering the net floor", () => {
+    const input = options(),
+      quote = quoteSwapOrder(input),
+      config = input.desyndication,
+      improved = contracts.sysio.synd.quoteDesyndication({
+        config,
+        request: {
+          chain_code: config.chain_code,
+          token_code: config.token_code,
+          quantity: (quote.grossReturn + 1_999n).toString()
+        }
+      })
+    expect(improved.fee).toBe("514102")
+    expect(BigInt(improved.fee)).toBeGreaterThan(
+      BigInt(quote.desyndication.fee)
+    )
+    expect(BigInt(improved.fee)).toBeLessThanOrEqual(quote.maximumFee)
+    expect(BigInt(improved.net)).toBeGreaterThan(quote.minimumDelivery)
+    config.desynd_burst = "828204625"
+    expect(quoteSwapOrder(input).maximumFee).toBe(514_102n)
+    config.desynd_fee_bps = 0
+    expect(quoteSwapOrder(input).maximumFee).toBe(100_000n)
+  })
+
+  test("should keep allowance checks separate and reject malformed burst limits", () => {
+    const input = options()
+    input.desyndication.desynd_burst = 0
+    expect(quoteSwapOrder(input).maximumFee).toBe(514_101n)
+    input.desyndication.desynd_burst = Number.MAX_SAFE_INTEGER + 1
+    expect(() => quoteSwapOrder(input)).toThrow(/unsafe integer/)
   })
 
   test("should floor measured receipts and fees but ceil both entry guards", () => {

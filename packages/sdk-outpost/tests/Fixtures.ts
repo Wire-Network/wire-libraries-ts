@@ -15,6 +15,7 @@ import {
 import {
   EthereumContractName,
   NativePoolArtifactManifests,
+  NativePoolName,
   OutpostArtifactManifests,
   type OutpostDeploymentProfile,
   SolanaProgramName,
@@ -61,8 +62,10 @@ export function createEthereumImplementationCode(
   packageName = artifacts.package.name
 ): string {
   const artifact =
-      contractName === "LiqETHSplitParityPool"
-        ? NativePoolArtifactManifests.ethereum.contracts.LiqETHSplitParityPool
+      contractName === NativePoolName.LiqETHSplitParityPool
+        ? NativePoolArtifactManifests.ethereum.contracts[
+            NativePoolName.LiqETHSplitParityPool
+          ]
         : artifacts.contracts[contractName],
     runtimeCode = Buffer.from(
       readFileSync(

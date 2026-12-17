@@ -7,11 +7,7 @@ import {
   type Signer
 } from "ethers"
 
-import {
-  CurrentOutpostArtifactSuite,
-  NativePoolArtifactSuite,
-  type EthereumOutpostArtifactSuite
-} from "../../artifacts/Registry.js"
+import type { EthereumOutpostArtifactSuite } from "../../artifacts/Registry.js"
 import {
   NativeDepositRejected,
   type NativeDepositBudgetQuote
@@ -61,7 +57,7 @@ export class EthereumSyndicationClient {
     /** Verified syndication custody contract. */
     readonly pool: EthereumContractMap["SyndicationPool"],
     private readonly connection: Provider | Signer,
-    private readonly manifest: EthereumOutpostArtifactSuite["manifest"]
+    private readonly suite: EthereumOutpostArtifactSuite
   ) {}
 
   /** Convert the contract's minimum credited depot units to external LIQ base units. */
@@ -150,10 +146,7 @@ export class EthereumSyndicationClient {
     if (supply === 0n) return amount
 
     // Older managers also expose procFee, but do not bound it by holder shares.
-    const capped =
-      this.manifest === CurrentOutpostArtifactSuite.ethereum.manifest ||
-      this.manifest === NativePoolArtifactSuite.ethereum.manifest
-    if (!capped)
+    if (!this.suite.capDepositFeeAtTotalShares)
       return amount - (await this.depositManager.procFee(amount, overrides))
     if (!("totalShares" in this.token))
       throw new Error("Missing liqETH totalShares binding for capped deposits")
@@ -178,7 +171,7 @@ export class EthereumSyndicationClient {
         "Deposit fee must leave positive LIQ within the budget"
       )
     if (expectedLiquidAmount > budget)
-      throw new Error("Deposit fee must leave positive LIQ within the budget")
+      throw new Error("Quoted liqETH exceeds the native deposit budget")
     return {
       budget,
       depositAmount: budget,

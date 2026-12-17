@@ -4,6 +4,7 @@ import type {
   SysioSyndBucketRowType,
   SysioSyndSyndConfigType
 } from "../../../types/SysioContractTypes.js"
+import { chainSlugValue } from "../chains/Slug.js"
 import { unsigned, SwapQuoteConstants } from "../swap/Pool.js"
 
 /** Caller-owned, coherent observations for one configured outpost/token direction. */
@@ -45,8 +46,8 @@ export function getSyndicationAllowance(
   if (bucket === undefined) throw new Error("Bucket observation is required")
   if (
     bucket &&
-    (bucket.chain_code !== config.chain_code ||
-      bucket.token_code !== config.token_code ||
+    (chainSlugValue(bucket.chain_code) !== chainSlugValue(config.chain_code) ||
+      chainSlugValue(bucket.token_code) !== chainSlugValue(config.token_code) ||
       (bucket.direction !== direction &&
         bucket.direction !== SysioSyndBucketDirection[direction]))
   )

@@ -4,7 +4,10 @@ import {
   type LiqETHSplitParityPool
 } from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
 
-import type { OutpostDeploymentProfile } from "../../deployments/index.js"
+import {
+  NativePoolName,
+  type OutpostDeploymentProfile
+} from "../../deployments/index.js"
 import type { EthereumContractMap } from "./Types.js"
 
 /** An exact-input pool view, in wei or liqETH atoms. No execution or gas estimate. */
@@ -32,7 +35,7 @@ export class EthereumNativePoolClient {
     private readonly token: EthereumContractMap["LiqEthToken"]
   ) {
     this.pool = LiqETHSplitParityPool__factory.connect(
-      contracts.LiqETHSplitParityPool.address,
+      contracts[NativePoolName.LiqETHSplitParityPool].address,
       provider
     )
   }

@@ -35,7 +35,10 @@ export interface SwapRouteQuote {
 }
 
 /** A valid route whose amount cannot satisfy positive intermediate/final minima. */
-export class SwapRouteMinimumError extends Error {}
+export class SwapRouteMinimumError extends Error {
+  /** Stable error identity for callers handling a rejected quote. */
+  override name = "SwapRouteMinimumError"
+}
 
 /**
  * Compose the Hub's two-pool route: spend the first minimum in the second pool,

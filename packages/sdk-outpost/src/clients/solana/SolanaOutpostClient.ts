@@ -21,6 +21,7 @@ import {
   type OutpostArtifactSuite
 } from "../../artifacts/Registry.js"
 import {
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName
 } from "../../deployments/index.js"
@@ -109,14 +110,14 @@ export class SolanaOutpostClient {
   private assertQuoter(): LiqSwapQuoter {
     if (!this.quoter)
       throw new Error(
-        "Provide the verified Solana quote WASM for preview pricing"
+        "Provide options.quoteWasm with the verified Solana quote WASM for preview deposits and pool pricing"
       )
     return this.quoter
   }
 
   private assertNativePool(): void {
     if (
-      !this.profile.solana.programs.liqSwap ||
+      !this.profile.solana.programs[NativePoolName.liqSwap] ||
       this.artifactSuite !== NativePoolArtifactSuite
     )
       throw new Error("Deployment profile has no verified liqSwap program")

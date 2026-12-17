@@ -1,6 +1,7 @@
 import { getBytes, sha256 as ethersSha256 } from "ethers"
 
 import {
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
   type OutpostDeploymentProfile
@@ -57,7 +58,7 @@ export function assertEthereumRuntimeSuiteCompatibility(
   suite: OutpostArtifactSuite
 ): void {
   const artifact =
-      contractName === "LiqETHSplitParityPool"
+      contractName === NativePoolName.LiqETHSplitParityPool
         ? NativePoolArtifactSuite.ethereum.manifest.contracts[contractName]
         : suite.ethereum.manifest.contracts[contractName],
     runtimeReferences = [
@@ -94,7 +95,9 @@ export function assertSolanaProgramSuiteCompatibility(
 
 type SolanaProgramBinaryIdentity =
   | OutpostArtifactSuite["solana"]["manifest"]["programs"]["liqsolCore"]
-  | NonNullable<OutpostDeploymentProfile["solana"]["programs"]["liqSwap"]>
+  | NonNullable<
+      OutpostDeploymentProfile["solana"]["programs"][NativePoolName.liqSwap]
+    >
 
 /** Match only the executable bytes after the loader header and before account padding. */
 export function assertSolanaProgramBinary(
