@@ -1,6 +1,12 @@
 import { Asset } from "../../../chain/Asset.js"
 import type { ExtendedAsset } from "../../../types/SysioContractTypes.js"
-import { assertQuoteTolerance, matches, poolAsset, units } from "./Pool.js"
+import {
+  assertDistinctPools,
+  assertQuoteTolerance,
+  matches,
+  poolAsset,
+  units
+} from "./Pool.js"
 import { quoteSwap } from "./Quote.js"
 import type { SwapPoolSnapshot, SwapQuote } from "./Types.js"
 
@@ -43,11 +49,7 @@ export function quoteSwapRoute(options: SwapRouteQuoteOptions): SwapRouteQuote {
     slippageBps
   } = options
   assertQuoteTolerance(slippageBps)
-  if (
-    Asset.from(firstPool.pool.supply).symbol.name ===
-    Asset.from(secondPool.pool.supply).symbol.name
-  )
-    throw new Error("A route requires two distinct pools")
+  assertDistinctPools(firstPool, secondPool)
   const first = quoteSwap({
     ...firstPool,
     input,

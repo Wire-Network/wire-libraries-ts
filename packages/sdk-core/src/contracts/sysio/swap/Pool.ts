@@ -18,6 +18,23 @@ export namespace SwapQuoteConstants {
   export const MaxYieldIndex = (1n << 128n) - 1n
 }
 
+/** Round a nonnegative rational upward, for exact shares or order minima. */
+export function ceil(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator
+}
+
+/** Reject aliasing the same LP identity in a two-pool quote. */
+export function assertDistinctPools(
+  firstPool: SwapPoolSnapshot,
+  secondPool: SwapPoolSnapshot
+): void {
+  if (
+    Asset.from(firstPool.pool.supply).symbol.name ===
+    Asset.from(secondPool.pool.supply).symbol.name
+  )
+    throw new Error("A route requires two distinct pools")
+}
+
 /** Reject lossy numbers and values outside the supplied unsigned domain. */
 export function unsigned(value: number | string, maximum: bigint): bigint {
   if (typeof value === "number" && !Number.isSafeInteger(value)) {

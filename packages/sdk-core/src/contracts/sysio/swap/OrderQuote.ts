@@ -1,0 +1,263 @@
+import { match } from "ts-pattern"
+
+import { Asset } from "../../../chain/Asset.js"
+import { UInt64 } from "../../../chain/Integer.js"
+import { QuoteBasisPoints } from "../../../quotes/Slippage.js"
+import {
+  type ExtendedAsset,
+  SysioContractDefinitions,
+  SysioContractName,
+  type SysioSyndSyndConfigType
+} from "../../../types/SysioContractTypes.js"
+import { chainSlugValue } from "../chains/Slug.js"
+import { quoteDesyndication } from "../synd/Quote.js"
+import {
+  assertDistinctPools,
+  assertQuoteTolerance,
+  ceil,
+  poolAsset,
+  SwapQuoteConstants,
+  units,
+  unsigned
+} from "./Pool.js"
+import type { SwapRouteQuoteOptions } from "./Route.js"
+import { quoteSwap } from "./Quote.js"
+import type { SwapPoolSnapshot, SwapQuote } from "./Types.js"
+
+/** Source pricing and both policy rows must describe the same proposed order. */
+export interface SwapOrderQuoteOptions {
+  /** Ordered LIQ/WIRE snapshots for the registered source and destination pools. */
+  pools: SwapRouteQuoteOptions["pools"]
+  /** Source release policy. */
+  syndication: SysioSyndSyndConfigType
+  /** Destination return policy. */
+  desyndication: SysioSyndSyndConfigType
+  /** Quoted mint after source fees, in liqETH wei or liqSOL base units. */
+  expectedMint: bigint
+  /** Projected custody receipt in the same units. Omit only to model receipt at par with the mint. */
+  expectedReceipt?: bigint
+  /** Total tolerance in basis points, charged once against the expected native payout. */
+  slippageBps: number
+  /** Part of that tolerance allocated upstream, defaulting to half rounded down. */
+  upstreamSlippageBps?: number
+}
+
+/** Indicative values for a new order. Keep accepted terms fixed while reconciling release. */
+export interface SwapOrderQuote {
+  /** Separate source mint guard in outpost token units. */
+  minimumMint: bigint
+  /** Minimum gross source credit rounded up to shadow units, before release fees. */
+  minimumCredit: bigint
+  /** Projected gross source credit in shadow units, after custody precision conversion. */
+  grossCredit: bigint
+  /** Single-tranche release fee in source shadow units. */
+  syndicationFee: bigint
+  /** Exact source LIQ available for the proposed order under that release assumption. */
+  input: ExtendedAsset
+  /** LIQ to WIRE, with the order's one-unit bridge minimum. */
+  first: SwapQuote
+  /** Full WIRE proceeds to destination LIQ, with the order's min_return. */
+  second: SwapQuote
+  /** Gross destination shadow amount charged against the return bucket. */
+  grossReturn: bigint
+  /** Desyndication fee and net release as exact decimal shadow-unit strings. */
+  desyndication: ReturnType<typeof quoteDesyndication>
+  /** Candidate max_fee in destination shadow units, equal to the quoted fee. */
+  maximumFee: bigint
+  /** Candidate min_return in net destination shadow LIQ, checked again after fees. */
+  minimumReturn: ExtendedAsset
+  /** Nominal payout before any outpost share rounding, in destination token units. */
+  expectedDelivery: bigint
+  /** Nominal payout at min_return, in destination token units. */
+  minimumDelivery: bigint
+  /** Total native tolerance in basis points. */
+  slippageBps: number
+  /** Portion allocated to the upstream floors, in basis points. */
+  upstreamSlippageBps: number
+}
+
+/** Net proceeds from the same sale curve and snapshot at both quoted sizes. */
+export interface SwapOrderSettlementQuoteOptions {
+  /** Original depot quote, including its single slippage budget. */
+  order: SwapOrderQuote
+  /** Recipient net from expectedDelivery in lamports or wei. */
+  expectedNative: bigint
+  /** Recipient net from minimumDelivery in the same native units. */
+  nativeAtMinimumReturn: bigint
+  /** Additional native units required above the floor at both sizes, default zero. */
+  settlementMargin?: bigint
+}
+
+/** The v4 bootstrap pairs and each outpost's token units per shadow unit. */
+const OrderOutposts = {
+  ethereum: {
+    chainCode: "ETHEREUM",
+    shadow: "9,LIQETH",
+    scale: 1_000_000_000n
+  },
+  solana: { chainCode: "SOLANA", shadow: "9,LIQSOL", scale: 1n }
+} as const
+const OrderBridge = "9,WIRE"
+
+/** Resolve precision and identity together so a swapped policy cannot change units. */
+function orderOutpost(symbol: Asset.Symbol) {
+  const { ethereum, solana } = OrderOutposts
+  return match(symbol.toString())
+    .with(ethereum.shadow, () => ethereum)
+    .with(solana.shadow, () => solana)
+    .otherwise(() => {
+      throw new Error("Unsupported swap order token or precision")
+    })
+}
+
+/** Bind each generated policy to the exact LIQ/WIRE pair before applying fees. */
+function assertOrderPool(
+  snapshot: SwapPoolSnapshot,
+  config: SysioSyndSyndConfigType
+) {
+  const { pool1, pool2 } = snapshot.pool,
+    shadow = Asset.from(pool1.quantity).symbol
+  if (
+    !config ||
+    pool1.contract !==
+      SysioContractDefinitions[SysioContractName.liq].account ||
+    pool2.contract !==
+      SysioContractDefinitions[SysioContractName.token].account ||
+    !Asset.from(pool2.quantity).symbol.equals(OrderBridge) ||
+    chainSlugValue(config.token_code) !== chainSlugValue(shadow.name)
+  )
+    throw new Error("Order policy and LIQ/WIRE pool must match")
+  return orderOutpost(shadow)
+}
+
+/** Ceil once in the units in which the minimum can be enforced. */
+function orderMinimum(amount: bigint, tolerance: number, scale = 1n): bigint {
+  assertQuoteTolerance(tolerance)
+  if (typeof amount !== "bigint" || amount <= 0n)
+    throw new Error("Expected order amount must be a positive bigint")
+  return ceil(
+    amount * (QuoteBasisPoints - BigInt(tolerance)),
+    QuoteBasisPoints * scale
+  )
+}
+
+/**
+ * Price the draft v4 order using a single release tranche and the full WIRE bridge.
+ * The caller separately checks registration, allowances, liquidity and actual credit.
+ * This estimate creates no order, authorization or delivery guarantee.
+ */
+export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
+  const {
+    pools: [source, destination],
+    syndication,
+    desyndication: config,
+    expectedMint,
+    expectedReceipt = expectedMint,
+    slippageBps,
+    upstreamSlippageBps = Math.floor(slippageBps / 2)
+  } = options
+  assertQuoteTolerance(slippageBps)
+  if (upstreamSlippageBps > slippageBps)
+    throw new Error("Upstream tolerance exceeds the total slippage budget")
+  const minimumMint = orderMinimum(expectedMint, upstreamSlippageBps)
+  if (
+    typeof expectedReceipt !== "bigint" ||
+    expectedReceipt <= 0n ||
+    expectedReceipt > expectedMint
+  )
+    throw new Error("Invalid source custody receipt")
+  assertDistinctPools(source, destination)
+  const sourceOutpost = assertOrderPool(source, syndication),
+    destinationOutpost = assertOrderPool(destination, config)
+  if (
+    chainSlugValue(syndication.chain_code) ===
+      chainSlugValue(config.chain_code) ||
+    chainSlugValue(syndication.token_code) === chainSlugValue(config.token_code)
+  )
+    throw new Error(
+      "Order requires distinct source and destination chains and tokens"
+    )
+
+  if (
+    chainSlugValue(syndication.chain_code) !==
+      chainSlugValue(sourceOutpost.chainCode) ||
+    chainSlugValue(config.chain_code) !==
+      chainSlugValue(destinationOutpost.chainCode)
+  )
+    throw new Error("Order policy chain must match its LIQ token")
+
+  const grossCredit = expectedReceipt / sourceOutpost.scale,
+    minimumCredit = ceil(minimumMint, sourceOutpost.scale)
+  if (grossCredit > SwapQuoteConstants.MaxAssetAmount)
+    throw new Error("Source credit exceeds the asset range")
+  if (grossCredit < minimumCredit)
+    throw new Error(
+      "Source credit cannot meet the mint floor at depot precision"
+    )
+  const rate = unsigned(syndication.synd_fee_bps, QuoteBasisPoints),
+    syndicationFee = (grossCredit * rate) / QuoteBasisPoints,
+    input = poolAsset(source.pool.pool1, grossCredit - syndicationFee),
+    first = quoteSwap({ ...source, input, slippageBps: 0 }),
+    second = quoteSwap({ ...destination, input: first.output, slippageBps: 0 }),
+    grossReturn = units(Asset.from(second.output.quantity)),
+    desyndication = quoteDesyndication({
+      config,
+      request: {
+        chain_code: config.chain_code,
+        token_code: config.token_code,
+        quantity: grossReturn.toString()
+      }
+    }),
+    net = BigInt(desyndication.net),
+    minimum = orderMinimum(net, upstreamSlippageBps),
+    minimumReturn = poolAsset(second.output, minimum)
+  return {
+    minimumMint,
+    minimumCredit,
+    grossCredit,
+    syndicationFee,
+    input,
+    first: { ...first, minimumOutput: poolAsset(first.output, 1n) },
+    second: { ...second, minimumOutput: minimumReturn },
+    grossReturn,
+    desyndication,
+    maximumFee: BigInt(desyndication.fee),
+    minimumReturn,
+    expectedDelivery: net * destinationOutpost.scale,
+    minimumDelivery: minimum * destinationOutpost.scale,
+    slippageBps,
+    upstreamSlippageBps
+  }
+}
+
+/**
+ * Return the enforceable net native minimum in lamports or wei. The draft ETH
+ * filler checks whole gwei. Reject a curve or precision step that cannot support
+ * the original total budget and caller's margin at either quoted delivery size.
+ */
+export function quoteSwapOrderSettlement(
+  options: SwapOrderSettlementQuoteOptions
+): bigint {
+  const {
+      order,
+      expectedNative,
+      nativeAtMinimumReturn,
+      settlementMargin = 0n
+    } = options,
+    { scale } = orderOutpost(Asset.from(order.minimumReturn.quantity).symbol),
+    minimum = orderMinimum(expectedNative, order.slippageBps, scale),
+    minimumNative = minimum * scale
+  if (minimum > BigInt(UInt64.max.toString()))
+    throw new Error("Native order minimum exceeds uint64")
+  if (
+    typeof nativeAtMinimumReturn !== "bigint" ||
+    typeof settlementMargin !== "bigint" ||
+    settlementMargin < 0n ||
+    minimumNative + settlementMargin > expectedNative ||
+    minimumNative + settlementMargin > nativeAtMinimumReturn
+  )
+    throw new Error(
+      "Destination sale cannot cover the native minimum and margin"
+    )
+  return minimumNative
+}

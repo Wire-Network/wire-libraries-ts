@@ -59,6 +59,8 @@ export const OutpostDeploymentProfileSchema = z
     ethereum: z.object({
       chainId: z.number().int().positive(),
       contracts: z.object({
+        LiqETHSplitParityPool:
+          EthereumContractDeploymentProfileSchema.optional(),
         [EthereumContractName.WithdrawalQueue]:
           EthereumContractDeploymentProfileSchema.optional(),
 
@@ -84,7 +86,12 @@ export const OutpostDeploymentProfileSchema = z
         })
         .optional(),
       programs: z.object({
-        [SolanaProgramName.liqsolCore]: SolanaProgramDeploymentProfileSchema
+        [SolanaProgramName.liqsolCore]: SolanaProgramDeploymentProfileSchema,
+        // The producer ships a pool IDL and WASM. The deployment owns the program bytes.
+        liqSwap: SolanaProgramDeploymentProfileSchema.extend({
+          programBinaryLength: z.number().int().positive(),
+          programBinarySha256: Sha256Schema
+        }).optional()
       })
     })
   })

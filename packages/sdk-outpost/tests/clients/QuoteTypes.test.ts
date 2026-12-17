@@ -6,7 +6,18 @@ test.each(["cjs", "esm"])(
   format => {
     const filename = resolve(__dirname, "quote-consumer.ts"),
       source = `
-    import { OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
+    import { NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
+    import { createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
+    import type { PublicKey } from "@solana/web3.js"
+    declare const tokenProgram: PublicKey
+    const mint: PublicKey = deriveLiqsolMint(tokenProgram)
+    declare const snapshot: SolanaSaleSnapshot
+    const rejected: Error = SolanaSaleRejected.prototype
+    createSolanaSalePricing(new Uint8Array()).then(price => {
+      const output: bigint = price(snapshot, 500000000n, 497500000n).nativeAtMinimumReturn
+      // @ts-expect-error A raw balance without an observed post-claim quantity cannot price a sale.
+      price({ ...snapshot, postYieldLiq: undefined }, 500000000n, 497500000n)
+    })
     // A server selects a deployment at runtime; no family-specific cast or wrapper.
     declare const input: OutpostClientInput
     const common: Promise<NativeDepositBudgetQuote> = OutpostClient.create(input)
@@ -14,7 +25,24 @@ test.each(["cjs", "esm"])(
     common.then(quote => { const fee: bigint = quote.protocolFee; const budget: bigint = quote.budget })
     declare const ethereum: EthereumOutpostClient
     declare const solana: SolanaOutpostClient
+    const wasm: string = SolanaQuoteWasmSpecifier
+    declare const poolAuthority: PublicKey
+    solana.readNativePoolSaleSnapshot(poolAuthority).then(reserves => {
+      const balance: bigint = reserves.postYieldLiq
+      const slot: number = reserves.slot
+      // @ts-expect-error A pool read cannot establish the payout recipient's balance.
+      const recipient: bigint = reserves.recipientLamports
+    })
+    const runtime: string = NativePoolArtifactManifests.ethereum.contracts.LiqETHSplitParityPool.runtimeBytecodeSha256
+    const helperPath: string = NativePoolArtifactManifests.solana.quoteHelper.path
+    ethereum.nativePool.quoteNativeToLiq(100n).then(quote => {
+      const refund: bigint = quote.nativeRefund
+      const height: number = quote.blockNumber
+    })
+    const proceeds: Promise<bigint> = ethereum.nativePool.quoteLiqToNative(100n).then(quote => quote.output)
     solana.syndication.readDepositPricing().then(snapshot => {
+      const { mintRatio } = solana.nativePool.getDepositPricing(snapshot)
+      const capacity: bigint = solana.nativePool.mintCapacity(mintRatio, 41n, 37n)
       const slot: number = snapshot.slot
       const rates: readonly bigint[] = snapshot.history.scaledRates
       const minimum: bigint = snapshot.minUserDeposit

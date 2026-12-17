@@ -1,8 +1,8 @@
 # Reusable swap quote helpers and provider contract
 
 Use these helpers to price individual legs and two-pool trades on Wire.
-The HTTP response below is a proposed provider contract. A quote does not
-reserve capacity or execute a cross-chain transfer.
+Order helpers also price draft cross-chain routes. A quote cannot reserve
+capacity or execute a transfer.
 
 ## Implemented helpers
 
@@ -25,11 +25,9 @@ Hub/API wrapper. Existing principal-based deposit methods keep their current
 semantics. Core fee, pool and tolerance helpers accept caller-supplied state and
 work without wallets, RPCs or hosting dependencies.
 
-A future cross-chain composer belongs in SDK Outpost, which already depends on
-Core. It should combine these domain results with verified producer pool quotes;
-it must not recreate their arithmetic. The service owns the versioned HTTP
-schema and serialization. Hub and aggregator adapters consume that schema,
-without duplicating quote rules.
+Core prices the Wire order and checks recipient minimums. Outpost verifies
+chain-specific inputs and calls the producer's pricing code. A provider can
+compose those results without copying the math into each consumer.
 
 For the provider, read independent chain state concurrently with bounded
 concurrency, then price dependent legs in order. Reuse verified clients; scope
@@ -66,123 +64,142 @@ with the verified core IDL. Each call obtains a fresh observation.
 
 For a SOL budget `B`, scale `S` and fee numerator `r`, the largest affordable
 principal is `floor(B*S/(S+r))`. The extra fee is `ceil(principal*r/S)`.
-The registered releases predate the pool quoter and retain their existing
-deposit calculation.
+The preview uses the producer WASM for the fee ratio. Earlier suites retain
+their existing pay-rate calculation.
 
-`solana.syndication.readDepositPricing()` returns the RPC slot, minimum deposit,
-fee multiplier and raw ring in account order. With a matching producer build
-that exports `createLiqSwapQuoter`, pass the result directly to
-`quoter.getDepositPricing(snapshot)`. Its mint ratio and minimum are inputs
-to native pool purchases. LIQ sales need neither. Only use a pool snapshot
-consistent with the observed slot and deployment. The SDK does not yet
-register or verify a live pool.
+### Native pool quotes
+
+The [Ethereum](https://www.npmjs.com/package/@wireio/outpost-ethereum-artifacts/v/0.6.0-preview.1)
+and [Solana](https://www.npmjs.com/package/@wireio/outpost-solana-artifacts/v/0.6.0-preview.2)
+previews add optional pool clients to `OutpostClient.create`. Supply
+a trusted profile for the deployed build. Matching IDLs alone cannot verify
+`liqsol_core`. If the executable differs, use the deployment's artifact
+handoff to build a matching producer package. Keep the profile immutable
+and recreate the client after an upgrade. Omit a pool only when using
+other capabilities on a verified deployment.
+
+**Ethereum** — Supply the usual proxy, implementation and digest fields in
+`ethereum.contracts.LiqETHSplitParityPool`. The V4 token, manager and withdrawal
+queue must match the pool. Both methods read the contract view, linked
+addresses and pause flags at the returned block height.
+
+```ts
+const buy = await ethereum.nativePool.quoteNativeToLiq(budgetWei)
+const spentWei = budgetWei - buy.nativeRefund
+const sale = await ethereum.nativePool.quoteLiqToNative(liqEthAtoms)
+```
+
+`output` is in the destination's base units. Refill costs are included.
+A nominal liqETH quote precedes any recipient share rounding.
+
+**Solana** — Pass `options.quoteWasm` as a `Uint8Array` for preview pricing,
+including ordinary deposit quotes. In Node, resolve `SolanaQuoteWasmSpecifier`
+relative to the SDK entrypoint. In a browser, serve the matching producer's
+`NativePoolArtifactManifests.solana.quoteHelper.path`. The SDK checks the digest before
+instantiating the module. The package contains no pool executable. For
+pool quotes provide `solana.programs.liqSwap` with the program address,
+ProgramData address and SHA-256, IDL SHA-256 and the trusted deployment's
+`programBinaryLength` and `programBinarySha256`. Never derive trust from
+the RPC being checked.
+
+```ts
+const pricing = await solana.syndication.readDepositPricing()
+const pool = solana.nativePool
+const terms = pool.getDepositPricing(pricing)
+const room = pool.mintCapacity(terms.mintRatio, costRoom, feeRoom)
+const buy = pool.quoteNativeToLiq({
+  ...purchase, ...terms, maximumMint: room < shareRoom ? room : shareRoom
+})
+const sale = pool.quoteLiqToNative(saleInput)
+```
+
+The caller supplies [post-yield balances and limits](https://github.com/Wire-Network/wire-solana/blob/ba820a3e4d783423b327d976bcf13223a542f928/programs/liq-swap/QUOTES.md)
+at one slot. Use spendable lamports after rent, fee basis points, LP supply,
+recipient headroom, a positive minimum, and for buys the live refill settings
+and mint limits. Preserve the raw ring order and match the slot returned
+by `readDepositPricing()`. Omit an unverified leg if observations disagree
+or are incomplete. A sale needs no deposit read. These are indicative
+prices and do not reserve capacity or prove execution.
 
 A budget quote can fall below the configured minimum. Check `read(owner)`
 for admission gates, pauses and spendable balances. A block height or slot
 covers the pricing inputs alone. Wallet reads, chain finality and other legs
 require separate checks. Refresh before submission and allow for gas and rent.
 
-### Desyndication and route-wide minimum
+### Draft v4 orders
+
+Use `contracts.sysio.swap.quoteSwapOrder` for the [holder-authorized
+order](https://github.com/Wire-Network/wire-sysio/pull/962). Ordinary
+`quoteSwapRoute` fixes intermediate spend and can leave a WIRE remainder.
+An order spends all first-hop proceeds in the second swap, then checks
+desyndication fees and net return. Leave the original route unchanged.
 
 ```ts
-import { contracts, getMinimumOutput } from "@wireio/sdk-core"
+import { contracts } from "@wireio/sdk-core"
+import { createSolanaSalePricing } from "@wireio/sdk-outpost"
 
-const exit = contracts.sysio.synd.quoteDesyndication({
-  config: observedPairConfig,
-  request: {
-    chain_code: observedPairConfig.chain_code,
-    token_code: observedPairConfig.token_code,
-    quantity: grossShadowUnits.toString()
-  }
+const { quoteSwapOrder, quoteSwapOrderSettlement } = contracts.sysio.swap
+const order = quoteSwapOrder({
+  pools: [sourcePool, destinationPool],
+  syndication: sourcePolicy,
+  desyndication: destinationPolicy,
+  expectedMint: deposit.expectedLiquidAmount,
+  slippageBps: 100
 })
-// exit.fee and exit.net are decimal strings in shadow token base units.
-// Feed exit.net, after explicit precision conversion, into the destination pool quote.
-const minimum = getMinimumOutput(expectedDestinationNativeNet, totalSlippageBps)
+const priceSale = await createSolanaSalePricing(quoteWasm)
+const reserves = await solana.readNativePoolSaleSnapshot(poolAuthority)
+const snapshot = { ...reserves, recipientLamports }
+const sale = priceSale(snapshot, order.expectedDelivery, order.minimumDelivery)
+const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 ```
 
-Use the same gross quantity for bucket admission: desyndication consumes the fee
-as well as net output. Missing policy or a read error is not a zero-fee result.
-Keep deployed `quotedesynd` as a parity/reference read when supported. This pure
-helper does not replace transaction-side `max_fee` enforcement.
+For ETH → SOL, pass the trusted pool creator's public key to
+`readNativePoolSaleSnapshot`. The verified client derives custody addresses
+and simulates the vault's `claim_rewards` with signature verification off.
+The creator is the simulated fee payer, so its account must cover a simulation
+fee. Nothing is signed, broadcast or charged. A single RPC response supplies
+the pool state, vault, LP mint, post-claim liqSOL account and Rent sysvar.
+If simulation fails, omit the leg. Never substitute an unsettled balance.
+Both sale sizes use the same reserves. Supply recipient headroom separately.
+A zero recipient balance models an empty wallet for an indicative estimate
+only. Recheck the actual balance before settlement.
 
-Only apply the user's tolerance to the complete expected recipient net. Do not
-apply it independently to every hop or refresh the user's original minimum
-downward as an order progresses. Zero minimums can result from tiny amounts; the
-consumer must refuse unusable execution minima.
+The [Solana draft](https://github.com/Wire-Network/wire-solana/pull/643)
+requires a dedicated token account and authenticated payment for settlement.
 
-## Draft standardized provider response
+For SOL → ETH, supply the funded filler's net proceeds at both quoted
+sizes. The [Ethereum draft](https://github.com/Wire-Network/wire-ethereum/pull/373)
+checks a whole-gwei native floor. The helper returns the equivalent wei.
+An Ethereum pool quote alone cannot establish a fill.
 
-The HTTP contract should live with the quote service, using these SDK domain
-results. Do not publish speculative protocol fields as stable SDK exports yet.
-Once the route/fee policy is agreed, promote the shared response types/validator
-into SDK Outpost so Hub and service use one contract. Core stays independent of
-external-chain clients and hosting.
+These proposals assume receipt at par unless `expectedReceipt` is supplied,
+a single release tranche, half the tolerance upstream rounded down and zero
+additional settlement margin. The candidate fee cap is the quoted return
+fee. Set `upstreamSlippageBps` and `settlementMargin` when policy requires
+another split or more headroom. Round all order floors up to enforceable
+units, including the separate source guard. Check the final native floor
+once against the expected payout and the proceeds at minimum delivery.
+The ordinary floor-rounded `getMinimumOutput` helper has different semantics.
 
-Suggested request: `POST /v1/swap/quote`, exact-input mode, deployment ID,
-source/destination asset identities, integer input budget, integer total
-slippage basis points and optional sender/recipient. An unconnected price
-request must remain possible. RPC URLs and deployment addresses are server-owned
-configuration, not arbitrary request inputs.
+Use `getSyndicationAllowance` with chain time to check gross entry and return
+capacity. Low inbound capacity can split a release. A release across multiple
+tranches can change fee rounding. Reconcile actual credited input before
+execution and keep accepted floors fixed. This quote does not establish
+registration, grants, delivery, reserves or complete wallet readiness.
 
-| Response group | Required meaning                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Identity       | `schemaVersion`, `quoteId`, `quotedAt`, `expiresAt`, immutable deployment/config fingerprint                             |
-| Assets/amounts | Chain ID or genesis + address/mint or Wire issuer/symbol/precision; all serialized base-unit amounts are strings         |
-| Input/output   | Requested budget, consumed amount, unspent budget; expected recipient net and original minimum, nullable when incomplete |
-| Legs           | Ordered operation/venue, input/output, snapshot and fee references; atomic group when the execution really is atomic     |
-| Costs          | Fee asset/amount, known/estimated/unknown, included or additional, payer; each charged amount counted once               |
-| Price impact   | Defined benchmark and reference output; separate from execution slippage and optional USD valuation                      |
-| Constraints    | Hard protocol limit versus advisory capacity; binding leg, exact amount and observation time                             |
-| Timing         | Modeled range or measured distribution with assumptions; unknown when unsupported; fallback path separate                |
-| Evidence       | Per-chain block/slot/commitment, read time/range and coherence; cross-chain reads are not one atomic snapshot            |
-| Readiness      | Indicative/executable distinction, complete/partial state, blocker reason codes; no invented execution capability        |
-| Policy         | Approved route/fallback policy and minimum exceptions, separate from unsigned pricing; quote ID is not an intent hash    |
+## Provider integration
 
-Keep the quote's concerns independent: complete pricing can still have blocked
-execution, and a missing timing estimate does not erase known token amounts. An
-unknown cost affecting recipient net prevents a complete output; separately paid
-gas can remain unknown with an explicit affordability warning. Gas paid outside
-the route must not be subtracted from recipient output. Quote expiry is a
-freshness deadline, not a reservation or guaranteed price.
+The service owns the HTTP schema. It can offer anonymous indicative pricing
+with exact base-unit strings, fee and capacity observations, minimums, evidence
+and missing inputs. Keep incomplete legs explicit. If the destination sale
+cannot be verified, show the nominal staking-token delivery and leave native
+proceeds unknown. Treat transport settings as observations until measured
+settlement times are available.
 
-Example partial response fragment (illustrative identifiers, no live price):
-
-```json
-{
-  "schemaVersion": "1",
-  "mode": "indicative",
-  "completeness": "partial",
-  "input": { "assetId": "source-native", "budget": "1000000000" },
-  "output": {
-    "assetId": "destination-native",
-    "expectedAmount": null,
-    "minimumAmount": null
-  },
-  "slippage": { "totalBps": 100, "enforcement": "unavailable" },
-  "readiness": {
-    "status": "blocked",
-    "reasons": [
-      { "code": "EXIT_POOL_QUOTE_UNAVAILABLE", "legId": "native-exit" },
-      { "code": "ROUTE_EXECUTION_NOT_DEPLOYED", "legId": "wire-execute" }
-    ]
-  },
-  "timing": { "basis": "unknown", "rangeSeconds": null }
-}
-```
-
-A complete quote is composed in order: native budget → mint →
-syndication/release → both depot swaps → desyndication → native exit → recipient
-net. Convert precision explicitly and retain dust/remainders. The existing
-two-pool route spends a fixed intermediate minimum and can leave WIRE in the
-wallet; do not confuse that behavior with a future router spending both
-execution-time outputs atomically.
-
-ETH/SOL exit-pool pricing must come from producer-owned contracts/kernels and
-verified artifacts. This change does not implement new pool quotes, an operator
-gas tariff, an epoch ETA, routed execution, refund policy, reservation or a
-full-route composer. Unknown required fees prevent a complete total. Wire's flat
-desyndication fee already covers external relay cost under its current contract
-policy; do not silently add a second operator gas charge for the same work.
+A customer can request a price before creating a Wire account. Execution
+requires a holder, both wallet links, the applicable grants and immutable
+terms that bind the actual deployment and recipient. Publishing a quote
+neither registers those terms nor grants permission to spend.
 
 ## Hosting boundary
 

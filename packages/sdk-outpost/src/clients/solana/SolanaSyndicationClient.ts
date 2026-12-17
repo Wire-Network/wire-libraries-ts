@@ -1,5 +1,11 @@
+import type {
+  LiqDepositPricingInput,
+  LiqSwapQuoter
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 import type { NativeDepositBudgetQuote } from "../../quotes/Types.js"
 import { SolanaSeeds as Seed, solanaProgramAddress } from "./Addresses.js"
+import { MaximumTokenAmount, MinimumPositiveAmount } from "./amounts.js"
+import { deriveLiqsolMint } from "./deriveLiqsolMint.js"
 import { BN } from "./AnchorCompat.js"
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -25,29 +31,20 @@ const DepositComputeUnitLimit = 1_000_000,
   SyndicationComputeUnitLimit = 800_000,
   DepositsEnabled = 1,
   LiquidDecimals = 9,
-  MinimumPositiveAmount = 1n,
   EphemeralStakePrefix = "ephemeral_",
   MaximumSeed = 0xffffffff,
   DepositPayRateCount = 5,
   DepositFeeScale = 1_000_000_000_000n,
-  MaximumTokenAmount = (1n << 64n) - 1n,
   MaximumFeeNumerator = (1n << 128n) - 1n,
   LiquidTokenCode = BigInt(SlugName.from("LIQSOL"))
 
 /** PayRateHistory ring in account order, before selecting an averaging window. */
-export interface SolanaPayRateHistory {
-  currentIndex: number
-  totalEntriesAdded: bigint
-  maxEntries: number
-  scaledRates: readonly bigint[]
-}
+export type SolanaPayRateHistory = LiqDepositPricingInput["history"]
 
-/** Decoded deposit pricing inputs from one RPC context, including its slot. */
-export interface SolanaDepositPricingSnapshot {
+/** Decoded producer inputs in on-chain ring order from one RPC context. */
+export interface SolanaDepositPricingSnapshot extends LiqDepositPricingInput {
+  /** Slot of both pricing accounts. */
   slot: number
-  depositFeeMultiplier: number
-  minUserDeposit: bigint
-  history: SolanaPayRateHistory
 }
 
 /** Native deposit cost in lamports; transaction fees and account rent are additional. */
@@ -117,7 +114,8 @@ export class SolanaSyndicationClient {
   constructor(
     /** Producer-generated client for the verified core program. */
     readonly program: SolanaCoreProgram,
-    private readonly deployment: SolanaLiqsolDeployment
+    private readonly deployment: SolanaLiqsolDeployment,
+    private readonly pricing?: () => LiqSwapQuoter
   ) {}
 
   private coreAddress(seed: string, ...rest: Buffer[]): PublicKey {
@@ -131,10 +129,7 @@ export class SolanaSyndicationClient {
         this.deployment.transferHookProgramAddress
       ),
       core = this.coreAddress.bind(this),
-      liqsolMint = PublicKey.findProgramAddressSync(
-        [Buffer.from(Seed.liqsolMint)],
-        liqsolProgram
-      )[0],
+      liqsolMint = deriveLiqsolMint(liqsolProgram),
       poolAuthority = core(Seed.poolAuthority),
       bucketAuthority = core(Seed.bucketAuthority),
       userAta = getAssociatedTokenAddressSync(
@@ -303,9 +298,17 @@ export class SolanaSyndicationClient {
     }
   }
 
-  /** Registered core suites predate the producer's WASM pricing helper. */
+  /** Use producer math when available. Retained releases predate its WASM export. */
   private async depositFeeRate(): Promise<bigint> {
-    const { history, depositFeeMultiplier } = await this.readDepositPricing(),
+    const quoter = this.pricing?.(),
+      snapshot = await this.readDepositPricing()
+    if (quoter) {
+      const { mintRatio } = quoter.getDepositPricing(snapshot)
+      if (mintRatio.denominator !== DepositFeeScale)
+        throw new Error("Unexpected liqSOL mint ratio scale")
+      return mintRatio.numerator - mintRatio.denominator
+    }
+    const { history, depositFeeMultiplier } = snapshot,
       initialized = history.totalEntriesAdded === 0n,
       count = Math.min(
         DepositPayRateCount,

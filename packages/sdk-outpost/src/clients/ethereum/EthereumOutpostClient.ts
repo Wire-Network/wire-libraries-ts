@@ -1,7 +1,10 @@
 import type { Provider } from "ethers"
 import { match } from "ts-pattern"
 
-import type { OutpostArtifactSuite } from "../../artifacts/Registry.js"
+import {
+  NativePoolArtifactSuite,
+  type OutpostArtifactSuite
+} from "../../artifacts/Registry.js"
 import {
   EthereumContractName,
   OutpostChainFamily
@@ -9,6 +12,7 @@ import {
 import { OutpostDeploymentVerifier } from "../../verification/index.js"
 import { ethereumProvider } from "./Connection.js"
 import { EthereumContractMap, EthereumOutpostClientOptions } from "./Types.js"
+import { EthereumNativePoolClient } from "./EthereumNativePoolClient.js"
 import { EthereumSyndicationClient } from "./EthereumSyndicationClient.js"
 import { EthereumWithdrawalClient } from "./EthereumWithdrawalClient.js"
 import { EthereumNodeOwnerClient } from "./EthereumNodeOwnerClient.js"
@@ -63,6 +67,21 @@ export class EthereumOutpostClient {
       this.contract(EthereumContractName.LiqEthToken),
       this.contract(EthereumContractName.SyndicationPool),
       this.options.connection
+    )
+  }
+
+  /** Read-only exact-input prices for a verified split-parity pool. */
+  get nativePool(): EthereumNativePoolClient {
+    const { contracts } = this.profile.ethereum
+    if (
+      this.artifactSuite !== NativePoolArtifactSuite ||
+      !contracts.LiqETHSplitParityPool
+    )
+      throw new Error("Deployment profile has no verified liqETH native pool")
+    return new EthereumNativePoolClient(
+      this.provider,
+      contracts,
+      this.contract(EthereumContractName.LiqEthToken)
     )
   }
 

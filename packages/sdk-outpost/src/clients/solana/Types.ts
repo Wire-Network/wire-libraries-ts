@@ -5,9 +5,10 @@ import { SolanaProgramName } from "../../deployments/index.js"
 import type { LiqsolCore } from "@wireio/outpost-solana-artifacts"
 import type { LiqsolCore as LiqsolCoreV042 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import type { LiqsolCore as LiqsolCoreV050Preview1 } from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
+import type { LiqsolCore as PoolCore } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 
 /** Verified IDLs that support user-chosen withdrawal nonces. */
-type ConcurrentLiqsolCore = LiqsolCore | LiqsolCoreV050Preview1
+type ConcurrentLiqsolCore = LiqsolCore | LiqsolCoreV050Preview1 | PoolCore
 
 /** Temporary Testnet IDL union; remove the retained type when Testnet adopts the RC. */
 export type SupportedLiqsolCore = ConcurrentLiqsolCore | LiqsolCoreV042
@@ -16,6 +17,7 @@ export type SupportedLiqsolCore = ConcurrentLiqsolCore | LiqsolCoreV042
 type ConcurrentWithdrawalProgram =
   | Program<LiqsolCore>
   | Program<LiqsolCoreV050Preview1>
+  | Program<PoolCore>
 export type SolanaCoreProgram =
   | ConcurrentWithdrawalProgram
   | Program<LiqsolCoreV042>
@@ -49,6 +51,8 @@ export interface SolanaOutpostClientOptions {
   profile: OutpostDeploymentProfile
   /** Anchor provider for the target Solana cluster. */
   provider: AnchorProvider
+  /** Bytes from the selected producer's quoteHelper.path, needed only for preview pricing. */
+  quoteWasm?: Uint8Array
 }
 
 /** Generated program clients keyed by their deployment identity. */

@@ -1,3 +1,4 @@
+import { mockDepositPricing } from "./PricingFixture.js"
 import {
   AnchorProvider,
   BN,
@@ -19,9 +20,10 @@ import {
   type LiqsolCore as TestnetCore
 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import { SlugName } from "@wireio/sdk-core"
-import type {
-  SolanaCoreProgram,
-  SolanaSyndicationState
+import {
+  deriveLiqsolMint,
+  type SolanaCoreProgram,
+  type SolanaSyndicationState
 } from "@wireio/sdk-outpost"
 import { SolanaSyndicationClient } from "@wireio/sdk-outpost/clients/solana/SolanaSyndicationClient"
 
@@ -56,61 +58,29 @@ function fixture(
       paused: false
     }
   if (mockRead) jest.spyOn(client, "read").mockImplementation(async () => state)
-  const { globalConfig } = program.account,
-    coder = program.coder.accounts,
-    empty = Buffer.alloc(globalConfig.size),
-    configIdl = program.idl.accounts.find(
-      value => value.name === "globalConfig"
-    )
-  if (!configIdl) throw new Error("Missing globalConfig in core IDL")
-  empty.set(configIdl.discriminator)
-  const config = jest.fn(() => ({ depositFeeMultiplier })),
-    history = jest
-      .fn<ReturnType<typeof program.account.payRateHistory.fetch>, []>()
-      .mockResolvedValue({
-        currentIndex: 0,
-        totalEntriesAdded: new BN(0),
-        maxEntries: 10,
-        entries: [],
-        bump: 0
-      }),
-    account = (data: Buffer) => ({
-      data,
-      owner: program.programId,
-      executable: false,
-      lamports: 1,
-      rentEpoch: 0
-    }),
-    pricing = jest
-      .spyOn(provider.connection, "getMultipleAccountsInfoAndContext")
-      .mockImplementation(async () => ({
-        context: { slot: 123 },
-        value: [
-          account(
-            await coder.encode("globalConfig", {
-              ...coder.decode<Awaited<ReturnType<typeof globalConfig.fetch>>>(
-                "globalConfig",
-                empty
-              ),
-              minUserDeposit: new BN(17),
-              ...config()
-            })
-          ),
-          account(await coder.encode("payRateHistory", await history()))
-        ]
-      }))
   return {
     client,
     program,
     user: wallet.publicKey,
     state,
-    config,
-    history,
-    pricing
+    ...mockDepositPricing(program, depositFeeMultiplier)
   }
 }
 
 describe("Solana syndication", () => {
+  it("should derive the client mint from the companion token program alone", () => {
+    const { client, user } = fixture(),
+      addresses = client.addresses(user),
+      mint = deriveLiqsolMint(addresses.liqsolProgram)
+    expect(mint.equals(addresses.liqsolMint)).toBe(true)
+    expect(mint.equals(deriveLiqsolMint(addresses.transferHookProgram))).toBe(
+      false
+    )
+    expect(deriveLiqsolMint(PublicKey.default).toBase58()).toBe(
+      "6KV83Vex6hQHgyeuVVMA5ECvd3wveJfXLeTptiDcRNfB"
+    )
+  })
+
   it.each([
     {
       name: "Devnet",

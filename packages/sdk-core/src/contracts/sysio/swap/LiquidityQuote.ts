@@ -3,6 +3,7 @@ import { Asset } from "../../../chain/Asset.js"
 import {
   accruedPoolYield,
   assertQuoteTolerance,
+  ceil,
   poolAsset,
   units,
   SwapQuoteConstants
@@ -15,11 +16,6 @@ import type {
 
 /** sysio.swap::ADD_LIQUIDITY_FEE: one basis point, charged separately per leg. */
 const AddLiquidityFeeBps = 1n
-
-/** Round a nonnegative rational upward, as the contract's share mint does. */
-function ceil(numerator: bigint, denominator: bigint): bigint {
-  return (numerator + denominator - 1n) / denominator
-}
 
 /** Validate exact shares and accrue yield before a share mint or burn. */
 function snapshot(options: LiquidityQuoteOptions) {

@@ -3,6 +3,7 @@ import type {
   LiqEthToken,
   SyndicationPool
 } from "@wireio/outpost-ethereum-artifacts"
+import * as preview from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
 import * as current from "@wireio/outpost-ethereum-artifacts"
 import * as sandbox from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
 import * as testnet from "@wireio/outpost-ethereum-artifacts-v0-4-3"
@@ -64,7 +65,7 @@ function fixture(withMinimum = false) {
 
 describe("Ethereum syndication", () => {
   it.each(
-    [current, sandbox, testnet].map(bindings => ({
+    [preview, current, sandbox, testnet].map(bindings => ({
       version: bindings.EthereumOutpostArtifactManifest.package.version,
       bindings
     }))

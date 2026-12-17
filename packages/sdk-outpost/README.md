@@ -177,11 +177,16 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-| Deployment | Ethereum artifacts | Solana artifacts |
+| Binding suite | Ethereum artifacts | Solana artifacts |
 | --- | --- | --- |
+| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.1` | `0.6.0-preview.2` |
 | Devnet | `0.5.2` | `0.5.1` |
-| Sandbox | `0.5.0-preview.1` | `0.5.0-preview.1` |
+| Retained Sandbox profile | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
+
+The preview is a binding pair, independent of the live networks. Access its
+digests through `NativePoolArtifactManifests`. The default
+`OutpostArtifactManifests` continues to describe the Devnet pair.
 
 **Temporary compatibility:** retain Sandbox and Testnet until each deployment is
 explicitly retired or migrated. Publishing a new RC alone does not remove their

@@ -222,6 +222,9 @@ importers:
       '@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1':
         specifier: npm:@wireio/outpost-ethereum-artifacts@0.5.0-preview.1
         version: '@wireio/outpost-ethereum-artifacts@0.5.0-preview.1(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))'
+      '@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1':
+        specifier: npm:@wireio/outpost-ethereum-artifacts@0.6.0-preview.1
+        version: '@wireio/outpost-ethereum-artifacts@0.6.0-preview.1(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))'
       '@wireio/outpost-solana-artifacts':
         specifier: 0.5.1
         version: 0.5.1
@@ -231,6 +234,9 @@ importers:
       '@wireio/outpost-solana-artifacts-v0-5-0-preview-1':
         specifier: npm:@wireio/outpost-solana-artifacts@0.5.0-preview.1
         version: '@wireio/outpost-solana-artifacts@0.5.0-preview.1'
+      '@wireio/outpost-solana-artifacts-v0-6-0-preview-2':
+        specifier: npm:@wireio/outpost-solana-artifacts@0.6.0-preview.2
+        version: '@wireio/outpost-solana-artifacts@0.6.0-preview.2'
       '@wireio/sdk-core':
         specifier: workspace:*
         version: link:../sdk-core
@@ -1725,6 +1731,11 @@ packages:
     peerDependencies:
       ethers: ^6.15.0
 
+  '@wireio/outpost-ethereum-artifacts@0.6.0-preview.1':
+    resolution: {integrity: sha512-wnt4BEOtbNh4t9ymGH1LPTq40j6/rmw6rmS4kq7EOhlcG6DYJgllLckMW/qDubirHI0meaNTz7jj9R/dn9eT4w==}
+    peerDependencies:
+      ethers: ^6.15.0
+
   '@wireio/outpost-solana-artifacts@0.4.2':
     resolution: {integrity: sha512-QyQQ8oho9XchlGCkRcWY0QGPM/K8s+quglZhxsB/zjb/kfNkkohS7Tq9sAVk4gbk/pBWzNGCmaQlnxJZ4rD5RA==}
 
@@ -1733,6 +1744,9 @@ packages:
 
   '@wireio/outpost-solana-artifacts@0.5.1':
     resolution: {integrity: sha512-W5dHGXsIRRvRByDQHhv71c3qIKpH/fn2ojdIfV5Ik8M3bAsK4h1kjGf0Ex+ZHT3odFE59kAir4pWEqgTxtmZtA==}
+
+  '@wireio/outpost-solana-artifacts@0.6.0-preview.2':
+    resolution: {integrity: sha512-xHbQCvNA9srArnnyZPElSs2Thyfg7brvRd62FXyNjccbbecHL4Mm5HF7EFEUxE6/Br6HV0auSOlPYOlSxGC/JQ==}
 
   '@xtuc/ieee754@1.2.0':
     resolution: {integrity: sha512-DX8nKgqcGwsc0eJSqYt5lwP4DH5FlHnmuWWBRy7X0NcaGR0ZtuyeESgMwTYVEtxmsNGY+qit4QYT/MIYTOTPeA==}
@@ -6034,11 +6048,17 @@ snapshots:
     dependencies:
       ethers: 6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
+  '@wireio/outpost-ethereum-artifacts@0.6.0-preview.1(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))':
+    dependencies:
+      ethers: 6.17.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+
   '@wireio/outpost-solana-artifacts@0.4.2': {}
 
   '@wireio/outpost-solana-artifacts@0.5.0-preview.1': {}
 
   '@wireio/outpost-solana-artifacts@0.5.1': {}
+
+  '@wireio/outpost-solana-artifacts@0.6.0-preview.2': {}
 
   '@xtuc/ieee754@1.2.0': {}
 

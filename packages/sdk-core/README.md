@@ -398,6 +398,62 @@ mirrors the generated `quotedesynd` request/result using a supplied policy row;
 fees and net are exact strings. Capacity, wallet links and execution remain separate.
 See the [shared quote composition guide](https://github.com/Wire-Network/wire-libraries-ts/blob/master/packages/sdk-outpost/docs/swap-quotes.md).
 
+### Draft v4 swap orders
+
+Use `contracts.sysio.swap.quoteSwapOrder` for an indicative ETH → SOL or SOL →
+ETH order. The draft
+[WIRE order](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.swap/sysio.swap.cpp#L334-L359)
+spends the entire first output in the second pool. The Hub's `quoteSwapRoute`
+has a different spending rule.
+
+Supply both coherent LIQ/WIRE snapshots in trade order, the matching
+`sysio.synd` configuration rows as `syndication` and `desyndication`,
+`expectedMint` after entry fees, and `slippageBps`. Supply `expectedReceipt`
+when the custody estimate reflects share rounding. Omitting it models a receipt
+equal to the mint. Both amounts use liqETH wei or liqSOL base units. The
+supported
+[v4 bootstrap pairs](https://github.com/Wire-Network/wire-tools-ts/blob/018ee1bb8736abfcf9c05b2f882a5bdc2b9299d4/packages/cluster-tool/src/Constants.ts#L246-L259)
+are `ETHEREUM` with `LIQETH` and `SOLANA` with `LIQSOL`. Verify the registered
+pair symbols, chain families and exact policy keys independently. The helper
+does no discovery, RPC or execution.
+
+- `minimumMint` is the separate source guard in token units. The draft
+  [Ethereum gateway](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L536-L565)
+  checks `minimumCredit` in nine-decimal gross shadow units. Projected
+  `grossCredit` rounds the receipt down. The guard rounds up. At zero upstream
+  tolerance, an Ethereum mint with a fraction of a gwei cannot meet that guard
+  and the helper refuses the quote. Passing it alone cannot ensure enough net
+  credit for the proposed WIRE input.
+- `input` deducts the
+  [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
+  for a single tranche. With an unchanged rate, flooring fees on separate
+  tranches can reduce the total fee. Verify actual final credit against the
+  committed input. A partial release cannot justify reducing accepted terms.
+- Check `grossCredit` against observed release capacity and `grossReturn`
+  against the full outbound allowance. `maximumFee` caps the desyndication fee
+  at the quoted amount. A higher gross return can increase the percentage fee
+  enough to exceed this cap. The
+  [order return](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1675-L1692)
+  checks `minimumReturn` (`min_return`) again **after** the fee. Both the fee
+  and return use destination shadow units.
+- Quote the destination sale separately for `expectedDelivery` and
+  `minimumDelivery` in outpost token units. Account for actual share conversion,
+  sale fees and available liquidity at each size. Pass recipient proceeds to
+  `quoteSwapOrderSettlement({ order, expectedNative, nativeAtMinimumReturn, settlementMargin })`
+  in lamports or wei. It returns the native floor in those units, rounded up to
+  whole gwei for the
+  [ETH filler](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L741-L756).
+  The draft `min_native` field uses lamports or gwei. The optional margin
+  defaults to zero and requires that much extra net above the floor at both
+  sizes.
+
+The mint and net LIQ floors use `upstreamSlippageBps` (default half the total
+rounded down) against their respective quotes. The final floor uses the one
+total tolerance against expected net native proceeds. Round all floors up and
+refuse unsupported minima. Confirm source and destination capacity, fresh
+pricing and actual delivery separately. These estimates establish neither
+deployed order support nor a reserved sale.
+
 ### Pool pricing and valuation
 
 `contracts.sysio.swap.getPoolValuation` derives spot rates, USD TVL and LP value
