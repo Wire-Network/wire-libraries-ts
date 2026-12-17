@@ -28,7 +28,6 @@ import {
   type ContractTableScopesOptions
 } from "../Contract.js"
 import { getSysioActionCodec, type SysioActionCodec } from "./Codecs.js"
-import type { SysioMsigActionDataOverrides } from "./msig/Types.js"
 import { normalizeSysioTableRow } from "./TableRows.js"
 
 const GetSysioContractMember = "getSysioContract"
@@ -53,11 +52,7 @@ export type SysioActionName<Name extends SysioContractName> = Extract<
 export type SysioActionData<
   Name extends SysioContractName,
   ActionName extends SysioActionName<Name>
-> = Name extends keyof RuntimeActionDataMapping
-  ? ActionName extends keyof RuntimeActionDataMapping[Name]
-    ? RuntimeActionDataMapping[Name][ActionName]
-    : SysioContract<Name>["actions"][ActionName]
-  : SysioContract<Name>["actions"][ActionName]
+> = SysioContract<Name>["actions"][ActionName]
 
 /** Generated table names for one system contract. */
 export type SysioTableName<Name extends SysioContractName> = Extract<
@@ -213,10 +208,6 @@ export interface SysioClientMethods {
 /** Root proxy exposing every generated system contract by its short name. */
 export type SysioClient = SysioClientMethods & {
   readonly [Name in SysioContractName]: SysioContractClient<Name>
-}
-
-interface RuntimeActionDataMapping {
-  [SysioContractName.msig]: SysioMsigActionDataOverrides
 }
 
 /** Returns true when a reflected root-proxy member is a generated contract name. */
