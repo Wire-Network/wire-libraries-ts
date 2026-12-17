@@ -14,8 +14,21 @@ export interface ExtendedAsset {
 
 // ── sysio.andon ──
 
+/** sysio.andon::account_cord_state (type) */
+export interface SysioAndonAccountCordStateType {
+  pulled: boolean
+  when: string
+  reason: string
+  clears: number | string
+}
+
 /** sysio.andon::clear (action) */
 export interface SysioAndonClearAction {
+  note: string
+}
+
+/** sysio.andon::clearacct (action) */
+export interface SysioAndonClearacctAction {
   note: string
 }
 
@@ -31,13 +44,21 @@ export interface SysioAndonPullAction {
   reason: string
 }
 
+/** sysio.andon::pullacct (action) */
+export interface SysioAndonPullacctAction {
+  reason: string
+}
+
 /** sysio.andon - action + table surface for the typed contract client. */
 export interface SysioAndonContract {
   actions: {
     clear: SysioAndonClearAction
+    clearacct: SysioAndonClearacctAction
     pull: SysioAndonPullAction
+    pullacct: SysioAndonPullacctAction
   }
   tables: {
+    acctcord: SysioAndonAccountCordStateType
     cord: SysioAndonCordStateType
   }
 }
@@ -150,7 +171,6 @@ export interface SysioBiosBlockchainParametersType {
   max_transaction_cpu_usage: number
   min_transaction_cpu_usage: number
   max_transaction_lifetime: number
-  max_transaction_delay: number
   max_inline_action_size: number
   max_inline_action_depth: number
   max_authority_depth: number
@@ -1943,6 +1963,12 @@ export interface SysioMsigProposeAction {
 
 /** sysio.msig::transaction (type) */
 export interface SysioMsigTransactionType {
+  expiration: string
+  ref_block_num: number
+  ref_block_prefix: number
+  max_net_usage_words: number
+  max_cpu_usage_ms: number
+  delay_sec: number
   context_free_actions: SysioMsigActionType[]
   actions: SysioMsigActionType[]
   transaction_extensions: SysioMsigExtensionType[]
@@ -2452,6 +2478,20 @@ export interface SysioRoaAccountLimitConfigType {
   max_raise_multiplier_bps: number
 }
 
+/** sysio.roa::account_rate_config (type) */
+export interface SysioRoaAccountRateConfigType {
+  threshold: number | string
+  window_sec: number
+}
+
+/** sysio.roa::account_rate_window (type) */
+export interface SysioRoaAccountRateWindowType {
+  bucket_sec: number
+  head_bucket: number | string
+  clears_seen: number | string
+  counts: (number | string)[]
+}
+
 /** sysio.roa::activateroa (action) */
 export interface SysioRoaActivateroaAction {
   total_sys: string
@@ -2633,6 +2673,12 @@ export interface SysioRoaSetacctlimAction {
   max_raise_multiplier_bps: number
 }
 
+/** sysio.roa::setacctrate (action) */
+export interface SysioRoaSetacctrateAction {
+  threshold: number | string
+  window_sec: number
+}
+
 /** sysio.roa::setbyteprice (action) */
 export interface SysioRoaSetbytepriceAction {
   bytes_per_unit: number | string
@@ -2693,12 +2739,15 @@ export interface SysioRoaContract {
     regnodev2: SysioRoaRegnodev2Action
     rejectnode: SysioRoaRejectnodeAction
     setacctlim: SysioRoaSetacctlimAction
+    setacctrate: SysioRoaSetacctrateAction
     setbyteprice: SysioRoaSetbytepriceAction
     setsysabi: SysioRoaSetsysabiAction
     setsyscode: SysioRoaSetsyscodeAction
   }
   tables: {
     acctlimcfg: SysioRoaAccountLimitConfigType
+    acctrate: SysioRoaAccountRateWindowType
+    acctratecfg: SysioRoaAccountRateConfigType
     nodeownerreg: SysioRoaNodeownerregType
     nodeowners: SysioRoaNodeownersType
     noderesults: SysioRoaNodeResultType
@@ -3664,7 +3713,6 @@ export interface SysioSystemBlockchainParametersType {
   max_transaction_cpu_usage: number
   min_transaction_cpu_usage: number
   max_transaction_lifetime: number
-  max_transaction_delay: number
   max_inline_action_size: number
   max_inline_action_depth: number
   max_authority_depth: number
@@ -4204,6 +4252,24 @@ export interface SysioSystemSponsoredPermissionType {
 
 /** sysio.system::sysio_global_state (type) */
 export interface SysioSystemSysioGlobalStateType {
+  max_block_net_usage: number | string
+  target_block_net_usage_pct: number
+  max_transaction_net_usage: number
+  net_usage_leeway: number
+  max_block_cpu_usage: number
+  target_block_cpu_usage_pct: number
+  max_transaction_cpu_usage: number
+  min_transaction_cpu_usage: number
+  max_transaction_lifetime: number
+  max_transaction_delay: number
+  max_inline_action_size: number
+  max_inline_action_depth: number
+  max_authority_depth: number
+  max_action_return_value_size: number
+  max_kv_key_size: number
+  max_kv_value_size: number
+  max_kv_secondary_key_size: number
+  notify_cpu_stipend: number
   max_ram_size: number | string
   total_ram_bytes_reserved: number | string
 }
@@ -4684,6 +4750,12 @@ export interface SysioWrapPermissionLevelType {
 
 /** sysio.wrap::transaction (type) */
 export interface SysioWrapTransactionType {
+  expiration: string
+  ref_block_num: number
+  ref_block_prefix: number
+  max_net_usage_words: number
+  max_cpu_usage_ms: number
+  delay_sec: number
   context_free_actions: SysioWrapActionType[]
   actions: SysioWrapActionType[]
   transaction_extensions: SysioWrapExtensionType[]
@@ -4852,9 +4924,13 @@ export const SysioContractDefinitions: {
   [SysioContractName.andon]: {
     name: SysioContractName.andon,
     account: "sysio.andon",
-    actions: ["clear", "pull"],
-    tables: ["cord"],
+    actions: ["clear", "clearacct", "pull", "pullacct"],
+    tables: ["acctcord", "cord"],
     tableBooleans: {
+      acctcord: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: { pulled: { kind: SysioBooleanDescriptorKind.boolean } }
+      },
       cord: {
         kind: SysioBooleanDescriptorKind.struct,
         fields: { pulled: { kind: SysioBooleanDescriptorKind.boolean } }
@@ -5235,12 +5311,15 @@ export const SysioContractDefinitions: {
       "regnodev2",
       "rejectnode",
       "setacctlim",
+      "setacctrate",
       "setbyteprice",
       "setsysabi",
       "setsyscode"
     ],
     tables: [
       "acctlimcfg",
+      "acctrate",
+      "acctratecfg",
       "nodeownerreg",
       "nodeowners",
       "noderesults",
