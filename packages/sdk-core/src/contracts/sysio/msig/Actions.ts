@@ -22,8 +22,7 @@ import type {
   BuildInvalidateActionOptions,
   BuildProposeActionOptions,
   BuildUnapproveActionOptions,
-  MsigPermissionLevel,
-  SysioMsigProposeActionData
+  MsigPermissionLevel
 } from "./Types.js"
 
 function permissionLevel(value: MsigPermissionLevel): PermissionLevel {
@@ -38,15 +37,13 @@ function permissionLevel(value: MsigPermissionLevel): PermissionLevel {
 export function buildProposeAction(options: BuildProposeActionOptions): Action {
   const proposer = Name.from(options.proposer)
 
-  // The generated propose interface currently omits inherited transaction
-  // header fields. Keep the complete runtime struct until generation includes
-  // those fields, then let the proxy's msig codec encode it synchronously.
+  // The proxy's msig codec encodes the runtime struct synchronously.
   const data = MsigPropose.from({
     proposer,
     proposal_name: options.proposalName,
     requested: options.requested.map(permissionLevel),
     trx: Transaction.from(options.transaction)
-  }) as unknown as SysioMsigProposeActionData
+  }) as unknown as SysioContracts.SysioMsigProposeAction
 
   return assertEncodedAction(
     getSysioContract(SysioContractName.msig, {
