@@ -2,7 +2,10 @@ import type {
   LiqDepositPricingInput,
   LiqSwapQuoter
 } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
-import type { NativeDepositBudgetQuote } from "../../quotes/Types.js"
+import {
+  NativeDepositRejected,
+  type NativeDepositBudgetQuote
+} from "../../quotes/index.js"
 import { SolanaSeeds as Seed, solanaProgramAddress } from "./Addresses.js"
 import { MaximumTokenAmount, MinimumPositiveAmount } from "./amounts.js"
 import { deriveLiqsolMint } from "./deriveLiqsolMint.js"
@@ -347,6 +350,10 @@ export class SolanaSyndicationClient {
     assertDepositAmount(budget)
     const rate = await this.depositFeeRate(),
       amount = (budget * DepositFeeScale) / (DepositFeeScale + rate)
+    if (amount === 0n)
+      throw new NativeDepositRejected(
+        "SOL budget cannot fund a positive u64 deposit after fees"
+      )
     assertDepositAmount(amount)
     const quote = quoteDepositAtRate(amount, rate)
     return {

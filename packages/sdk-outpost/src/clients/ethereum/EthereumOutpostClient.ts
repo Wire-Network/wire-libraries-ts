@@ -66,7 +66,8 @@ export class EthereumOutpostClient {
       this.contract(EthereumContractName.DepositManager),
       this.contract(EthereumContractName.LiqEthToken),
       this.contract(EthereumContractName.SyndicationPool),
-      this.options.connection
+      this.options.connection,
+      this.artifactSuite.ethereum.manifest
     )
   }
 

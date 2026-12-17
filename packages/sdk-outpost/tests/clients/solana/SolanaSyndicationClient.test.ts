@@ -21,6 +21,7 @@ import {
 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import { SlugName } from "@wireio/sdk-core"
 import {
+  NativeDepositRejected,
   deriveLiqsolMint,
   type SolanaCoreProgram,
   type SolanaSyndicationState
@@ -364,7 +365,9 @@ describe("Solana syndication", () => {
       entries: [{ timestamp: new BN(0), scaledRate: new BN(1) }],
       bump: 0
     })
-    await expect(client.quoteDepositBudget(1n)).rejects.toThrow("positive u64")
+    await expect(client.quoteDepositBudget(1n)).rejects.toThrow(
+      NativeDepositRejected
+    )
     history.mockRejectedValueOnce(new Error("Pay-rate RPC unavailable"))
     await expect(client.quoteDepositBudget(100n)).rejects.toThrow(
       "Pay-rate RPC unavailable"

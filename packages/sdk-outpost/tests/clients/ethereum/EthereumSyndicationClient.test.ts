@@ -30,6 +30,7 @@ function fixture(withMinimum = false) {
       decimals: jest.fn(async () => 18n),
       paused: jest.fn(async () => false),
       totalSupply: jest.fn(async () => 100n),
+      totalShares: jest.fn(async () => 100n),
       approve: jest.fn(async () => ({ hash: "approval" }))
     },
     minSyndication = jest.fn(async () => 5_000_000n),
@@ -50,7 +51,8 @@ function fixture(withMinimum = false) {
     deposit as unknown as DepositManager,
     token as unknown as LiqEthToken,
     pool as unknown as SyndicationPool,
-    wallet
+    wallet,
+    current.EthereumOutpostArtifactManifest
   )
   return {
     client,
@@ -86,44 +88,74 @@ describe("Ethereum syndication", () => {
           manager,
           token,
           custody,
-          provider
+          provider,
+          bindings.EthereumOutpostArtifactManifest
         ),
-        amount = (1n << 80n) + 1n,
+        amount = 10n ** 19n,
+        shares = 1_000n,
+        fee = 10_000n,
+        capped = bindings === current || bindings === preview,
+        expectedFee = capped ? shares : fee,
+        managerToken = manager.liqEth.fragment.selector,
+        supply = token.totalSupply.fragment.selector,
+        feeCall = manager.interface.encodeFunctionData("procFee", [amount]),
         call = jest
           .spyOn(provider, "call")
-          .mockResolvedValueOnce(toBeHex(1n, 32))
-          .mockResolvedValueOnce(toBeHex(3n, 32))
-          .mockResolvedValueOnce(toBeHex(0n, 32))
-          .mockRejectedValueOnce(new Error("Supply unavailable"))
+          .mockImplementation(async ({ data, blockTag }) => {
+            if (data === managerToken) return toBeHex(TokenAddress, 32)
+            if (data === supply)
+              return toBeHex(blockTag === 42 ? shares : 0n, 32)
+            if (data === feeCall) return toBeHex(fee, 32)
+            if (
+              capped &&
+              "totalShares" in token &&
+              data === token.totalShares.fragment.selector
+            )
+              return toBeHex(shares, 32)
+            throw new Error("Unexpected pricing read")
+          })
       jest
         .spyOn(provider, "getBlockNumber")
         .mockResolvedValueOnce(42)
         .mockResolvedValue(43)
       await expect(client.quoteDepositBudget(amount)).resolves.toMatchObject({
-        protocolFee: 3n,
-        expectedLiquidAmount: amount - 3n
+        protocolFee: expectedFee,
+        expectedLiquidAmount: amount - expectedFee
       })
       await expect(client.quoteDepositBudget(amount)).resolves.toMatchObject({
         protocolFee: 0n,
         expectedLiquidAmount: amount
       })
-      const supply = token.totalSupply.fragment.selector
-      expect(
-        call.mock.calls.map(([{ blockTag, to, data }]) => [blockTag, to, data])
-      ).toEqual([
+      const expected = [
         [42, TokenAddress, supply],
-        [
-          42,
-          PoolAddress,
-          manager.interface.encodeFunctionData("procFee", [amount])
-        ],
-        [43, TokenAddress, supply]
-      ])
+        [42, PoolAddress, managerToken],
+        [42, PoolAddress, feeCall],
+        [43, TokenAddress, supply],
+        [43, PoolAddress, managerToken]
+      ]
+      if (capped && "totalShares" in token)
+        expected.push([42, TokenAddress, token.totalShares.fragment.selector])
+      // Parallel reads can arrive in either order. Check every selector, address and block.
+      expect(
+        call.mock.calls
+          .map(([{ blockTag, to, data }]) => [blockTag, to, data])
+          .sort()
+      ).toEqual(expected.sort())
+      call.mockRejectedValueOnce(new Error("Supply unavailable"))
       await expect(client.quoteDepositBudget(amount)).rejects.toThrow(
         "Supply unavailable"
       )
     }
   )
+
+  it("should fail when a capped manager cannot read shares at the pricing block", async () => {
+    const { client, token } = fixture()
+    token.totalShares.mockRejectedValueOnce(new Error("Shares unavailable"))
+    await expect(client.quoteDepositBudget(20n)).rejects.toThrow(
+      "Shares unavailable"
+    )
+    expect(token.totalShares).toHaveBeenCalledWith({ blockTag: 42 })
+  })
 
   it("quotes first mint without a fee and subsequent mint with the configured fee", async () => {
     const { client, token, deposit } = fixture()

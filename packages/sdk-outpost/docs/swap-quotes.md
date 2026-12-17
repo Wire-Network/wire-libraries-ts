@@ -57,8 +57,13 @@ All fields are `bigint` in the relevant native/LIQ base units:
 | `expectedLiquidAmount` | Estimated external LIQ before share/mint/transfer rounding               |
 | `unspentBudget`        | Native left in the source wallet; not an asynchronous refund             |
 
-ETH reads the supply and, when supply is positive, the processing fee at the
-same block height. First-mint quotes have no fee. SOL reads GlobalConfig and
+ETH verifies the manager's token at the pricing block. Pass `{ syndicate: true }`
+to check the custody pool at that block too. First mints pay no fee. For later
+mints the verified 0.5.2 and 0.6.0-preview.1 managers cap `procFee` at
+`totalShares()` in wei. The 0.4.3 and 0.5.0-preview.1 managers charge the full fee.
+A budget that leaves no positive principal throws `NativeDepositRejected`.
+
+SOL reads GlobalConfig and
 PayRateHistory in one RPC context, checks account ownership and decodes both
 with the verified core IDL. Each call obtains a fresh observation.
 
