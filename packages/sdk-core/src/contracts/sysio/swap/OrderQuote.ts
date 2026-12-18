@@ -45,9 +45,9 @@ export interface SwapOrderQuoteOptions {
 
 /** Indicative values for a new order. Keep accepted terms fixed while reconciling release. */
 export interface SwapOrderQuote {
-  /** Separate source mint guard in outpost token units. */
+  /** Source mint floor in token units. Ethereum enforces only minimumCredit. */
   minimumMint: bigint
-  /** Least gross shadow credit meeting the mint guard and funding the fixed input after fees. */
+  /** Gross shadow floor covering the mint floor and the fixed input after fees. May equal grossCredit. */
   minimumCredit: bigint
   /** Projected gross source credit in shadow units, after custody precision conversion. */
   grossCredit: bigint

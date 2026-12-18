@@ -40,6 +40,11 @@ test.each(["cjs", "esm"])(
       const height: number = quote.blockNumber
     })
     const proceeds: Promise<bigint> = ethereum.nativePool.quoteLiqToNative(100n).then(quote => quote.output)
+    solana.syndication.quoteDepositBudgetWithSlot(100n).then(observation => {
+      const slot: number = observation.slot
+      const minimum: bigint = observation.minimumDeposit
+      const quote: NativeDepositBudgetQuote = observation.quote
+    })
     solana.syndication.readDepositPricing().then(snapshot => {
       const { mintRatio } = solana.nativePool.getDepositPricing(snapshot)
       const capacity: bigint = solana.nativePool.mintCapacity(mintRatio, 41n, 37n)

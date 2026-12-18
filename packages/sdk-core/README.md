@@ -422,15 +422,18 @@ are `ETHEREUM` with `LIQETH` and `SOLANA` with `LIQSOL`. Verify the registered
 pair symbols, chain families and exact policy keys independently. The helper
 does no discovery, RPC or execution.
 
-- `minimumMint` is the separate source guard in token units. The draft
+- **ETH entry fixes the Wire spend.** The draft
   [Ethereum gateway](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L536-L565)
-  checks `minimumCredit` in nine-decimal gross shadow units. Projected
-  `grossCredit` rounds the receipt down. The guard rounds up. At zero upstream
-  tolerance, an Ethereum mint with a fraction of a gwei cannot meet that guard
-  and the helper refuses the quote. The guard also covers the smallest gross
-  amount that funds the exact input after the current release fee. At 5 bps,
-  999,999,999 gross units fund 999,500,000 net units. A 995,000,000 gross
-  floor alone would leave 4,997,500 net units missing.
+  checks only `minimumCredit` (`minCredit`) in nine-decimal gross shadow units.
+  Use the higher of `minimumMint` rounded up to shadow units and the least
+  gross credit that funds the quoted `input` after the release fee.
+  At 5 bps, 999,999,999 gross units fund 999,500,000 net units. A 995,000,000
+  floor would leave the order 4,997,500 units short.
+- This deliberately leaves little or no ETH entry tolerance. A higher deposit
+  fee that pushes credit below the floor reverts the deposit. Requote before
+  retrying. Increasing `upstreamSlippageBps` relaxes the return floor but
+  cannot lower the funding requirement. At zero upstream tolerance the helper
+  rejects a fractional-gwei mint because `grossCredit` rounds down.
 - `input` deducts the
   [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
   for a single tranche. With an unchanged rate, flooring fees on separate

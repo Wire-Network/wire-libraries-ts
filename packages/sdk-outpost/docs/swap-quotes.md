@@ -181,7 +181,7 @@ sizes. The [Ethereum draft](https://github.com/Wire-Network/wire-ethereum/pull/3
 checks a whole-gwei native floor. The helper returns the equivalent wei.
 An Ethereum pool quote alone cannot establish a fill.
 
-For SOL entry, `quoteDepositBudgetAtSlot(budget)` returns the same quote plus
+For SOL entry, `quoteDepositBudgetWithSlot(budget)` returns the same quote plus
 the pricing slot and minimum deposit from that read. Check the slot time and
 compare the minimum with the separate policy read before using the result.
 
@@ -197,7 +197,8 @@ additional settlement margin. Use `desyndication.fee` for the expected cost.
 For admissible returns, `maximumFee` covers favorable fills up to the outbound
 burst while `minimumReturn` protects net LIQ. Set `upstreamSlippageBps` and `settlementMargin` when policy requires
 another split or more headroom. Round all order floors up to enforceable
-units, including the separate source guard. Check the final native floor
+units. On ETH entry, the contract checks only the gross credit floor. The fixed
+Wire spend usually leaves no room for a lower credit. Check the final native floor
 once against the expected payout and the proceeds at minimum delivery.
 The ordinary floor-rounded `getMinimumOutput` helper has different semantics.
 

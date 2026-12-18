@@ -290,6 +290,8 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
   )
   await expect(readOwner()).rejects.toThrow("Incomplete pool simulation")
   for (const invalid of [
+    null,
+    { ...owner, executable: true },
     { ...owner, owner: program.toBase58() },
     { ...owner, lamports: Number.MAX_SAFE_INTEGER + 1 }
   ]) {
@@ -315,6 +317,13 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
     value: { ...value, accounts: accounts.slice(0, 4) }
   })
   await expect(read()).rejects.toThrow("Incomplete pool simulation")
+  simulate.mockResolvedValueOnce({
+    context,
+    value: { ...value, accounts: [null, ...accounts.slice(1)] }
+  })
+  await expect(read()).rejects.toThrow(
+    "Invalid or missing simulated pool account"
+  )
   accounts[1].lamports = Number.MAX_SAFE_INTEGER + 1
   await expect(read()).rejects.toThrow("Invalid native pool")
   accounts[1].lamports = Number(saleSnapshot.nativeVaultLamports)

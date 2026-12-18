@@ -154,6 +154,16 @@ describe("quoteSwapOrder", () => {
     ).toBe(25)
   })
 
+  test("should keep the ETH credit floor at the fixed spend when release is free", () => {
+    const input = options()
+    input.syndication.synd_fee_bps = 0
+    const quote = quoteSwapOrder(input)
+    expect(quote.minimumMint).toBeLessThan(input.expectedMint)
+    expect(quote.input.quantity).toBe("1.000000000 LIQETH")
+    expect(quote.minimumCredit).toBe(quote.grossCredit)
+    expect(quote.minimumDelivery).toBeLessThan(quote.expectedDelivery)
+  })
+
   test("should fund the exact input across partial releases without changing the order", () => {
     const { input, minimumCredit } = quoteSwapOrder(options()),
       net = (gross: bigint) => gross - (gross * 5n) / 10_000n,

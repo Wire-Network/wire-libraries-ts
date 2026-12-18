@@ -109,7 +109,8 @@ export async function readNativePoolSaleSnapshot(
       recentBlockhash: PublicKey.default.toBase58(),
       instructions: [claim]
     }),
-    addresses = [pool, vault, shares, userAta, SYSVAR_RENT_PUBKEY].map(String)
+    addresses = [pool, vault, shares, userAta, SYSVAR_RENT_PUBKEY].map(String),
+    poolAccountCount = addresses.length
   if (recipient) {
     // The simulated payer is debited fees and the vault is the payout source.
     if (recipient.equals(authority) || recipient.equals(vault))
@@ -132,8 +133,9 @@ export async function readNativePoolSaleSnapshot(
     throw new Error(
       `Incomplete pool simulation at slot ${context.slot}: ${JSON.stringify(value.err)}`
     )
-  const [state, native, mint, liquid, rent, owner] =
-      value.accounts.map(decodeAccount),
+  const [state, native, mint, liquid, rent] = value.accounts
+      .slice(0, poolAccountCount)
+      .map(decodeAccount),
     settings = PoolCoder.decode<IdlAccounts<LiqSwap>["pool"]>(
       "pool",
       state.data
@@ -160,14 +162,6 @@ export async function readNativePoolSaleSnapshot(
   )
     throw new Error("Invalid native pool identity or reserves")
 
-  if (
-    recipient &&
-    (!owner?.owner.equals(SystemProgram.programId) ||
-      !Number.isSafeInteger(owner.lamports) ||
-      owner.lamports < 0)
-  )
-    throw new Error("Invalid Solana payout recipient or balance")
-
   const snapshot: Omit<SolanaSaleSnapshot, "recipientLamports"> = {
     slot: context.slot,
     closed: settings.closed,
@@ -177,7 +171,18 @@ export async function readNativePoolSaleSnapshot(
     postYieldLiq: balance.amount,
     shares: supply.supply
   }
-  return recipient
-    ? { ...snapshot, recipientLamports: BigInt(owner.lamports) }
-    : snapshot
+  if (!recipient) return snapshot
+
+  // A missing payout account says nothing about the pool's reserves.
+  const owner = value.accounts[poolAccountCount]
+  if (
+    !owner ||
+    owner.executable ||
+    owner.owner !== SystemProgram.programId.toBase58() ||
+    owner.data?.[1] !== "base64" ||
+    !Number.isSafeInteger(owner.lamports) ||
+    owner.lamports < 0
+  )
+    throw new Error("Invalid Solana payout recipient or balance")
+  return { ...snapshot, recipientLamports: BigInt(owner.lamports) }
 }

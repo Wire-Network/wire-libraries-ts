@@ -349,11 +349,11 @@ export class SolanaSyndicationClient {
    * Unused budget stays in the wallet; gas, rent and mint rounding are separate.
    */
   async quoteDepositBudget(budget: bigint): Promise<NativeDepositBudgetQuote> {
-    return (await this.quoteDepositBudgetAtSlot(budget)).quote
+    return (await this.quoteDepositBudgetWithSlot(budget)).quote
   }
 
-  /** Return the pricing slot and minimum alongside the budget using one account read. */
-  async quoteDepositBudgetAtSlot(budget: bigint) {
+  /** Return the budget quote, observed slot and deposit minimum from one read. */
+  async quoteDepositBudgetWithSlot(budget: bigint) {
     assertDepositAmount(budget)
     const { snapshot, rate } = await this.depositPricing(),
       amount = (budget * DepositFeeScale) / (DepositFeeScale + rate)
