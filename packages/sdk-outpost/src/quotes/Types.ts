@@ -13,6 +13,8 @@ export interface NativeDepositBudgetQuote {
   nativeDebit: bigint
   /** LIQ output in token base units, before share/transfer rounding. */
   expectedLiquidAmount: bigint
+  /** Measured-share projection for direct ETH custody when the producer supports it. */
+  expectedReceipt?: bigint
   /** Budget left in the source wallet; not a later cross-chain refund. */
   unspentBudget: bigint
 }

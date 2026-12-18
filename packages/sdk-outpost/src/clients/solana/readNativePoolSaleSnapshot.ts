@@ -55,8 +55,9 @@ function vaultRent(data: Buffer): bigint {
 /** Read the vault after the same claim_rewards instruction used by liq-swap settlement. */
 export async function readNativePoolSaleSnapshot(
   client: SolanaOutpostClient,
-  authority: PublicKey
-): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">> {
+  authority: PublicKey,
+  recipient?: PublicKey
+) {
   const program = new PublicKey(
       client.profile.solana.programs[NativePoolName.liqSwap].address
     ),
@@ -108,22 +109,31 @@ export async function readNativePoolSaleSnapshot(
       recentBlockhash: PublicKey.default.toBase58(),
       instructions: [claim]
     }),
-    addresses = [pool, vault, shares, userAta, SYSVAR_RENT_PUBKEY].map(String),
-    { context, value } = await provider.connection.simulateTransaction(
-      new VersionedTransaction(message.compileToV0Message()),
-      {
-        commitment: provider.opts.commitment,
-        replaceRecentBlockhash: true,
-        sigVerify: false,
-        accounts: { encoding: "base64", addresses }
-      }
-    )
+    addresses = [pool, vault, shares, userAta, SYSVAR_RENT_PUBKEY].map(String)
+  if (recipient) {
+    // The simulated payer is debited fees and the vault is the payout source.
+    if (recipient.equals(authority) || recipient.equals(vault))
+      throw new Error(
+        "The recipient cannot be the simulation payer or pool vault"
+      )
+    addresses.push(recipient.toBase58())
+  }
+  const { context, value } = await provider.connection.simulateTransaction(
+    new VersionedTransaction(message.compileToV0Message()),
+    {
+      commitment: provider.opts.commitment,
+      replaceRecentBlockhash: true,
+      sigVerify: false,
+      accounts: { encoding: "base64", addresses }
+    }
+  )
 
   if (value.err || value.accounts?.length !== addresses.length)
     throw new Error(
       `Incomplete pool simulation at slot ${context.slot}: ${JSON.stringify(value.err)}`
     )
-  const [state, native, mint, liquid, rent] = value.accounts.map(decodeAccount),
+  const [state, native, mint, liquid, rent, owner] =
+      value.accounts.map(decodeAccount),
     settings = PoolCoder.decode<IdlAccounts<LiqSwap>["pool"]>(
       "pool",
       state.data
@@ -150,7 +160,15 @@ export async function readNativePoolSaleSnapshot(
   )
     throw new Error("Invalid native pool identity or reserves")
 
-  return {
+  if (
+    recipient &&
+    (!owner?.owner.equals(SystemProgram.programId) ||
+      !Number.isSafeInteger(owner.lamports) ||
+      owner.lamports < 0)
+  )
+    throw new Error("Invalid Solana payout recipient or balance")
+
+  const snapshot: Omit<SolanaSaleSnapshot, "recipientLamports"> = {
     slot: context.slot,
     closed: settings.closed,
     feeBps: settings.feeBps,
@@ -159,4 +177,7 @@ export async function readNativePoolSaleSnapshot(
     postYieldLiq: balance.amount,
     shares: supply.supply
   }
+  return recipient
+    ? { ...snapshot, recipientLamports: BigInt(owner.lamports) }
+    : snapshot
 }

@@ -15,6 +15,7 @@ import {
   assertDistinctPools,
   assertQuoteTolerance,
   ceil,
+  matches,
   poolAsset,
   SwapQuoteConstants,
   units,
@@ -46,7 +47,7 @@ export interface SwapOrderQuoteOptions {
 export interface SwapOrderQuote {
   /** Separate source mint guard in outpost token units. */
   minimumMint: bigint
-  /** Minimum gross source credit rounded up to shadow units, before release fees. */
+  /** Least gross shadow credit meeting the mint guard and funding the fixed input after fees. */
   minimumCredit: bigint
   /** Projected gross source credit in shadow units, after custody precision conversion. */
   grossCredit: bigint
@@ -206,16 +207,23 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     throw new Error("Order policy chain must match its LIQ token")
 
   const grossCredit = expectedReceipt / sourceOutpost.liquidUnitsPerShadow,
-    minimumCredit = ceil(minimumMint, sourceOutpost.liquidUnitsPerShadow)
+    mintCredit = ceil(minimumMint, sourceOutpost.liquidUnitsPerShadow)
   if (grossCredit > SwapQuoteConstants.MaxAssetAmount)
     throw new Error("Source credit exceeds the asset range")
-  if (grossCredit < minimumCredit)
+  if (grossCredit < mintCredit)
     throw new Error(
       "Source credit cannot meet the mint floor at depot precision"
     )
   const rate = unsigned(syndication.synd_fee_bps, QuoteBasisPoints),
     syndicationFee = (grossCredit * rate) / QuoteBasisPoints,
-    input = poolAsset(source.pool.pool1, grossCredit - syndicationFee),
+    netCredit = grossCredit - syndicationFee
+  if (netCredit <= 0n) throw new Error("Order requires positive net credit")
+  // net(g) = ceil(g * (10000 - rate) / 10000). Find the first g funding
+  // the exact committed input, including the fee step at a tranche boundary.
+  const fundingCredit =
+      ((netCredit - 1n) * QuoteBasisPoints) / (QuoteBasisPoints - rate) + 1n,
+    minimumCredit = fundingCredit > mintCredit ? fundingCredit : mintCredit,
+    input = poolAsset(source.pool.pool1, netCredit),
     first = quoteSwap({ ...source, input, slippageBps: 0 }),
     second = quoteSwap({ ...destination, input: first.output, slippageBps: 0 }),
     grossReturn = units(Asset.from(second.output.quantity)),
@@ -255,6 +263,24 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     slippageBps,
     upstreamSlippageBps
   }
+}
+
+/**
+ * Remaining shadow units needed for the exact accepted input. Supply only
+ * distinct, verified net releases for this order. Excess stays with the holder.
+ */
+export function getSwapOrderFundingShortfall(
+  input: ExtendedAsset,
+  releases: readonly ExtendedAsset[]
+): bigint {
+  const required = units(Asset.from(input.quantity))
+  if (!required) throw new Error("Order input must be positive")
+  return releases.reduce((remaining, release) => {
+    if (!matches(input, release))
+      throw new Error("Release asset must match the order input")
+    const credited = units(Asset.from(release.quantity))
+    return credited >= remaining ? 0n : remaining - credited
+  }, required)
 }
 
 /**

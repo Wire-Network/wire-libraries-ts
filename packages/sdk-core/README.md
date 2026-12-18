@@ -372,6 +372,11 @@ wallet. `SwapRouteMinimumError` identifies dust or an unsatisfied route minimum;
 malformed state and token mismatches remain errors. This is not route discovery
 or cross-chain execution.
 
+`getMinimumSwapRouteInput` accepts the same options with `input` set to the
+available balance. It returns the first usable source amount in base units.
+Rounded intermediate spends can make a larger amount fail. Requote the chosen
+amount against fresh state before review.
+
 `contracts.sysio.synd.getSyndicationAllowance({ config, bucket, direction, chainTime })`
 projects the current time-based release/return bucket from generated `syndconfig`
 and `buckets` rows and observed depot block time. It returns exact base-unit
@@ -422,13 +427,17 @@ does no discovery, RPC or execution.
   checks `minimumCredit` in nine-decimal gross shadow units. Projected
   `grossCredit` rounds the receipt down. The guard rounds up. At zero upstream
   tolerance, an Ethereum mint with a fraction of a gwei cannot meet that guard
-  and the helper refuses the quote. Passing it alone cannot ensure enough net
-  credit for the proposed WIRE input.
+  and the helper refuses the quote. The guard also covers the smallest gross
+  amount that funds the exact input after the current release fee. At 5 bps,
+  999,999,999 gross units fund 999,500,000 net units. A 995,000,000 gross
+  floor alone would leave 4,997,500 net units missing.
 - `input` deducts the
   [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
   for a single tranche. With an unchanged rate, flooring fees on separate
-  tranches can reduce the total fee. Verify actual final credit against the
-  committed input. A partial release cannot justify reducing accepted terms.
+  tranches can reduce the total fee. Pass distinct, verified net releases for
+  the order to `getSwapOrderFundingShortfall(input, releases)`. Wait for zero
+  remaining units and verify the holder's spendable balance before execution.
+  Extra credit does not change the signed amount.
 - Check `grossCredit` against observed release capacity and `grossReturn`
   against the full outbound allowance. `desyndication.fee` is the expected cost.
   For an admissible quote, `maximumFee` uses the fee at `desynd_burst`, the

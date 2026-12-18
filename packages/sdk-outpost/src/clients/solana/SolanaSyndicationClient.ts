@@ -302,14 +302,14 @@ export class SolanaSyndicationClient {
   }
 
   /** Use producer math when available. Retained releases predate its WASM export. */
-  private async depositFeeRate(): Promise<bigint> {
+  private async depositPricing() {
     const quoter = this.pricing?.(),
       snapshot = await this.readDepositPricing()
     if (quoter) {
       const { mintRatio } = quoter.getDepositPricing(snapshot)
       if (mintRatio.denominator !== DepositFeeScale)
         throw new Error("Unexpected liqSOL mint ratio scale")
-      return mintRatio.numerator - mintRatio.denominator
+      return { snapshot, rate: mintRatio.numerator - mintRatio.denominator }
     }
     const { history, depositFeeMultiplier } = snapshot,
       initialized = history.totalEntriesAdded === 0n,
@@ -332,13 +332,14 @@ export class SolanaSyndicationClient {
               BigInt(rates.length) -
               1n) /
             BigInt(rates.length)
-    return average * BigInt(depositFeeMultiplier)
+    return { snapshot, rate: average * BigInt(depositFeeMultiplier) }
   }
 
   /** Quote the fee with ceiling rounding. The preview requires options.quoteWasm. */
   async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
     assertDepositAmount(amount)
-    return quoteDepositAtRate(amount, await this.depositFeeRate())
+    const { rate } = await this.depositPricing()
+    return quoteDepositAtRate(amount, rate)
   }
 
   /**
@@ -348,22 +349,32 @@ export class SolanaSyndicationClient {
    * Unused budget stays in the wallet; gas, rent and mint rounding are separate.
    */
   async quoteDepositBudget(budget: bigint): Promise<NativeDepositBudgetQuote> {
+    return (await this.quoteDepositBudgetAtSlot(budget)).quote
+  }
+
+  /** Return the pricing slot and minimum alongside the budget using one account read. */
+  async quoteDepositBudgetAtSlot(budget: bigint) {
     assertDepositAmount(budget)
-    const rate = await this.depositFeeRate(),
+    const { snapshot, rate } = await this.depositPricing(),
       amount = (budget * DepositFeeScale) / (DepositFeeScale + rate)
     if (amount === 0n)
       throw new NativeDepositRejected(
         "SOL budget cannot fund a positive u64 deposit after fees"
       )
     assertDepositAmount(amount)
-    const quote = quoteDepositAtRate(amount, rate)
+    const { fee, totalDebit } = quoteDepositAtRate(amount, rate),
+      quote: NativeDepositBudgetQuote = {
+        budget,
+        depositAmount: amount,
+        protocolFee: fee,
+        nativeDebit: totalDebit,
+        expectedLiquidAmount: amount,
+        unspentBudget: budget - totalDebit
+      }
     return {
-      budget,
-      depositAmount: amount,
-      protocolFee: quote.fee,
-      nativeDebit: quote.totalDebit,
-      expectedLiquidAmount: amount,
-      unspentBudget: budget - quote.totalDebit
+      quote,
+      slot: snapshot.slot,
+      minimumDeposit: snapshot.minUserDeposit
     }
   }
 

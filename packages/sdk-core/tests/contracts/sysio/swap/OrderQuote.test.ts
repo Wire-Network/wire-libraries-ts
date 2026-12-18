@@ -5,7 +5,11 @@ import {
   createSwapYieldSnapshot
 } from "../../../support/swap.js"
 
-const { quoteSwapOrder, quoteSwapOrderSettlement } = contracts.sysio.swap
+const {
+  quoteSwapOrder,
+  quoteSwapOrderSettlement,
+  getSwapOrderFundingShortfall
+} = contracts.sysio.swap
 
 /** Single-tranche release and a nonzero flat plus percentage return fee. */
 function options(): contracts.sysio.swap.SwapOrderQuoteOptions {
@@ -80,7 +84,7 @@ describe("quoteSwapOrder", () => {
     expect(quote.second.minimumOutput).toEqual(quote.minimumReturn)
     expect(quote.minimumDelivery).toBe(823_550_083n)
     expect(quote.minimumMint).toBe(995_000_000_000_000_000n)
-    expect(quote.minimumCredit).toBe(995_000_000n)
+    expect(quote.minimumCredit).toBe(999_999_999n)
     expect(input).toEqual(before)
   })
 
@@ -124,7 +128,7 @@ describe("quoteSwapOrder", () => {
     expect(quote.grossCredit).toBe(1_000_001_999n)
     expect(quote.syndicationFee).toBe(500_000n)
     expect(quote.minimumMint).toBe(995_001_990_000_000_001n)
-    expect(quote.minimumCredit).toBe(995_001_991n)
+    expect(quote.minimumCredit).toBe(1_000_001_999n)
     delete input.expectedReceipt
     expect(quoteSwapOrder(input).syndicationFee).toBe(500_001n)
   })
@@ -135,7 +139,7 @@ describe("quoteSwapOrder", () => {
       upstreamSlippageBps: 25
     })
     expect(quote.minimumMint).toBe(997_500_000n)
-    expect(quote.minimumCredit).toBe(997_500_000n)
+    expect(quote.minimumCredit).toBe(999_999_999n)
     expect(quote.minimumReturn.quantity).toBe("0.825619304 LIQETH")
     expect(quote.expectedDelivery).toBe(827_688_525_000_000_000n)
     expect(quote.minimumDelivery).toBe(825_619_304_000_000_000n)
@@ -150,16 +154,47 @@ describe("quoteSwapOrder", () => {
     ).toBe(25)
   })
 
-  test("should enforce the full mint at zero tolerance even when one wei crosses the credit boundary", () => {
-    const input = { ...options(), slippageBps: 0 }
-    expect(quoteSwapOrder(input).minimumCredit).toBe(1_000_000_000n)
+  test("should fund the exact input across partial releases without changing the order", () => {
+    const { input, minimumCredit } = quoteSwapOrder(options()),
+      net = (gross: bigint) => gross - (gross * 5n) / 10_000n,
+      first = { ...input, quantity: "0.994502500 LIQETH" },
+      final = { ...input, quantity: "0.004997500 LIQETH" }
+    expect(net(995_000_000n)).toBe(994_502_500n)
+    expect(net(minimumCredit)).toBe(999_500_000n)
+    expect(net(minimumCredit - 1n)).toBe(999_499_999n)
+    expect(getSwapOrderFundingShortfall(input, [])).toBe(999_500_000n)
+    expect(getSwapOrderFundingShortfall(input, [first])).toBe(4_997_500n)
+    expect(getSwapOrderFundingShortfall(input, [first, final])).toBe(0n)
+    expect(getSwapOrderFundingShortfall(input, [first, input])).toBe(0n)
     expect(() =>
-      quoteSwapOrder({ ...input, expectedMint: input.expectedMint + 1n })
-    ).toThrow(/mint floor/)
+      getSwapOrderFundingShortfall(input, [{ ...first, contract: "other" }])
+    ).toThrow(/asset/)
     expect(() =>
-      quoteSwapOrder({ ...input, expectedReceipt: input.expectedMint - 1n })
-    ).toThrow(/mint floor/)
+      getSwapOrderFundingShortfall(input, [
+        { ...first, quantity: "-0.000000001 LIQETH" }
+      ])
+    ).toThrow()
   })
+
+  test("should reject a fee that consumes all credit", () => {
+    const input = options()
+    input.syndication.synd_fee_bps = 10_000
+    expect(() => quoteSwapOrder(input)).toThrow(/positive net/)
+  })
+
+  test.each([0, 1])(
+    "should protect a one-wei credit boundary at %i bps",
+    slippageBps => {
+      const input = { ...options(), slippageBps }
+      expect(quoteSwapOrder(input).minimumCredit).toBe(1_000_000_000n)
+      expect(() =>
+        quoteSwapOrder({ ...input, expectedMint: input.expectedMint + 1n })
+      ).toThrow(/mint floor/)
+      expect(() =>
+        quoteSwapOrder({ ...input, expectedReceipt: input.expectedMint - 1n })
+      ).toThrow(/mint floor/)
+    }
+  )
 
   test("should reject swapped chain codes even if both pool tokens still match their policies", () => {
     const input = options(),

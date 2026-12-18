@@ -1,4 +1,5 @@
 import { SolanaSyndicationClient } from "./SolanaSyndicationClient.js"
+import type { SolanaSaleSnapshot } from "../../quotes/createSolanaSalePricing.js"
 import { readNativePoolSaleSnapshot } from "./readNativePoolSaleSnapshot.js"
 import { SolanaWithdrawalClient } from "./SolanaWithdrawalClient.js"
 import { createVerifiedSolanaQuoter } from "./createVerifiedSolanaQuoter.js"
@@ -124,9 +125,18 @@ export class SolanaOutpostClient {
   }
 
   /** Simulate the vault reward claim and observe sale reserves without signing or submitting. */
-  readNativePoolSaleSnapshot(authority: PublicKey) {
+  readNativePoolSaleSnapshot(
+    authority: PublicKey
+  ): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">>
+  /** Include an existing payout owner's lamports at the same simulation slot. */
+  readNativePoolSaleSnapshot(
+    authority: PublicKey,
+    recipient: PublicKey
+  ): Promise<SolanaSaleSnapshot>
+  /** No signer or wallet approval is required for either read. */
+  readNativePoolSaleSnapshot(authority: PublicKey, recipient?: PublicKey) {
     this.assertNativePool()
-    return readNativePoolSaleSnapshot(this, authority)
+    return readNativePoolSaleSnapshot(this, authority, recipient)
   }
 
   /** Source-owned pricing on caller-supplied, post-yield balances from one slot. */

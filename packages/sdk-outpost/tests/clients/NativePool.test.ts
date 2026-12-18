@@ -277,6 +277,34 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
       ]
     }
   })
+  const recipient = Keypair.generate().publicKey,
+    owner = account(SystemProgram.programId, Buffer.alloc(0), 42),
+    readOwner = () => client.readNativePoolSaleSnapshot(authority, recipient)
+  simulate.mockResolvedValueOnce({
+    context,
+    value: { ...value, accounts: [...accounts, owner] }
+  })
+  expect(await readOwner()).toEqual({ ...snapshot, recipientLamports: 42n })
+  expect(simulate.mock.calls[1][1]?.accounts?.addresses.at(-1)).toBe(
+    recipient.toBase58()
+  )
+  await expect(readOwner()).rejects.toThrow("Incomplete pool simulation")
+  for (const invalid of [
+    { ...owner, owner: program.toBase58() },
+    { ...owner, lamports: Number.MAX_SAFE_INTEGER + 1 }
+  ]) {
+    simulate.mockResolvedValueOnce({
+      context,
+      value: { ...value, accounts: [...accounts, invalid] }
+    })
+    await expect(readOwner()).rejects.toThrow("Invalid Solana payout")
+  }
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, authority)
+  ).rejects.toThrow("simulation payer")
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, vault)
+  ).rejects.toThrow("pool vault")
   simulate.mockResolvedValueOnce({
     context,
     value: { ...value, err: "AccountNotFound" }
@@ -520,6 +548,7 @@ test("should require the preview WASM for both deposit quotes and transaction co
     mapped: true,
     paused: false
   })
+  const readPricing = jest.spyOn(syndication, "readDepositPricing")
   await expect(syndication.quoteDeposit(100n)).rejects.toThrow("quoteWasm")
   await expect(syndication.quoteDepositBudget(100n)).rejects.toThrow(
     "quoteWasm"
@@ -527,6 +556,7 @@ test("should require the preview WASM for both deposit quotes and transaction co
   await expect(syndication.deposit(PublicKey.default, 100n, 1)).rejects.toThrow(
     "quoteWasm"
   )
+  expect(readPricing).not.toHaveBeenCalled()
   expect(() => client.nativePool).toThrow("quoteWasm")
 })
 

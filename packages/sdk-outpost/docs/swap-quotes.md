@@ -151,11 +151,11 @@ const order = quoteSwapOrder({
   syndication: sourcePolicy,
   desyndication: destinationPolicy,
   expectedMint: deposit.expectedLiquidAmount,
+  expectedReceipt: deposit.expectedReceipt,
   slippageBps: 100
 })
 const priceSale = await createSolanaSalePricing(quoteWasm)
-const reserves = await solana.readNativePoolSaleSnapshot(poolAuthority)
-const snapshot = { ...reserves, recipientLamports }
+const snapshot = await solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner)
 const sale = priceSale(snapshot, order.expectedDelivery, order.minimumDelivery)
 const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 ```
@@ -167,9 +167,11 @@ The creator is the simulated fee payer, so its account must cover a simulation
 fee. Nothing is signed, broadcast or charged. A single RPC response supplies
 the pool state, vault, LP mint, post-claim liqSOL account and Rent sysvar.
 If simulation fails, omit the leg. Never substitute an unsettled balance.
-Both sale sizes use the same reserves. Supply recipient headroom separately.
-A zero recipient balance models an empty wallet for an indicative estimate
-only. Recheck the actual balance before settlement.
+Both sale sizes use the same reserves. Pass an existing payout owner to read
+its balance in the simulation. The simulated fee payer and vault are excluded.
+Missing, executable, non-system or imprecise accounts cannot establish headroom.
+Omit the owner for anonymous reserves only. Explicitly supplying zero lamports
+then models an empty wallet. Recheck actual headroom before settlement.
 
 The [Solana draft](https://github.com/Wire-Network/wire-solana/pull/643)
 requires a dedicated token account and authenticated payment for settlement.
@@ -178,6 +180,16 @@ For SOL → ETH, supply the funded filler's net proceeds at both quoted
 sizes. The [Ethereum draft](https://github.com/Wire-Network/wire-ethereum/pull/373)
 checks a whole-gwei native floor. The helper returns the equivalent wei.
 An Ethereum pool quote alone cannot establish a fill.
+
+For SOL entry, `quoteDepositBudgetAtSlot(budget)` returns the same quote plus
+the pricing slot and minimum deposit from that read. Check the slot time and
+compare the minimum with the separate policy read before using the result.
+
+For direct ETH custody, use `quoteDepositBudget(budget, { syndicate: true, blockTag })`
+and `read(owner, blockTag)` at the same block. The capped manager rebases existing
+shares by the fee before minting. The projected `expectedReceipt` values the new
+shares at the post-mint index. It excludes any rebase on existing custody.
+A subsequent transfer from a wallet is a different operation.
 
 These proposals assume receipt at par unless `expectedReceipt` is supplied,
 a single release tranche, half the tolerance upstream rounded down and zero

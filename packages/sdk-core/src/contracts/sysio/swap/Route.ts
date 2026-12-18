@@ -46,6 +46,30 @@ export class SwapRouteMinimumError extends Error {
  * atomically with their quoted minima. No capacity, authority or delivery claim.
  */
 export function quoteSwapRoute(options: SwapRouteQuoteOptions): SwapRouteQuote {
+  const projection = projectRoute(options)
+  if (!projection)
+    throw new SwapRouteMinimumError(
+      "This amount is too small for the intermediate token"
+    )
+  const { first, intermediate, expected, second, minimum, delivered } =
+    projection
+  if (!minimum || delivered < minimum)
+    throw new SwapRouteMinimumError("This amount cannot meet the route minimum")
+  return {
+    first,
+    referenceOutput: expected.output,
+    second: { ...second, minimumOutput: expected.minimumOutput },
+    intermediate,
+    remainder: poolAsset(
+      intermediate,
+      units(Asset.from(first.output.quantity)) -
+        units(Asset.from(intermediate.quantity))
+    )
+  }
+}
+
+/** Keep both monotone amounts even when their comparison fails at a dust boundary. */
+function projectRoute(options: SwapRouteQuoteOptions) {
   const {
     pools: [firstPool, secondPool],
     input,
@@ -66,10 +90,7 @@ export function quoteSwapRoute(options: SwapRouteQuoteOptions): SwapRouteQuote {
       "The intermediate token must match exactly one second-pool leg"
     )
   const intermediate = first.minimumOutput
-  if (!units(Asset.from(intermediate.quantity)))
-    throw new SwapRouteMinimumError(
-      "This amount is too small for the intermediate token"
-    )
+  if (!units(Asset.from(intermediate.quantity))) return null
   const expected = quoteSwap({
     ...secondPool,
     input: first.output,
@@ -83,17 +104,49 @@ export function quoteSwapRoute(options: SwapRouteQuoteOptions): SwapRouteQuote {
     slippageBps: 0
   })
   const minimum = units(Asset.from(expected.minimumOutput.quantity))
-  if (!minimum || units(Asset.from(second.output.quantity)) < minimum)
-    throw new SwapRouteMinimumError("This amount cannot meet the route minimum")
-  return {
-    first,
-    referenceOutput: expected.output,
-    second: { ...second, minimumOutput: expected.minimumOutput },
-    intermediate,
-    remainder: poolAsset(
-      intermediate,
-      units(Asset.from(first.output.quantity)) -
-        units(Asset.from(intermediate.quantity))
-    )
+  const delivered = units(Asset.from(second.output.quantity))
+  return { first, intermediate, expected, second, minimum, delivered }
+}
+
+/**
+ * Find the smallest usable input up to options.input, in source base units.
+ * At fixed reserves both output and the required minimum are nondecreasing,
+ * but route validity can alternate. Only binary-search against a fixed target.
+ */
+export function getMinimumSwapRouteInput(
+  options: SwapRouteQuoteOptions
+): bigint {
+  const limit = units(Asset.from(options.input.quantity)),
+    at = (amount: bigint) =>
+      projectRoute({
+        ...options,
+        input: poolAsset(options.input, amount)
+      })
+  let low = 1n,
+    target = 1n
+  while (low <= limit) {
+    const reaches = (amount: bigint) => {
+      const result = at(amount)
+      return !!result && result.minimum > 0n && result.delivered >= target
+    }
+    let high = low
+    while (high < limit && !reaches(high)) {
+      low = high + 1n
+      high = high * 2n < limit ? high * 2n : limit
+    }
+    while (low < high) {
+      const middle = (low + high) / 2n
+      if (reaches(middle)) high = middle
+      else low = middle + 1n
+    }
+    const result = at(low)
+    if (!result || !result.minimum || result.delivered < target) break
+    if (result.delivered >= result.minimum) return low
+    // No larger input can qualify until its delivery reaches this floor.
+    target = result.minimum
+    low++
   }
+  throw new SwapRouteMinimumError(
+    "No usable minimum fits your available balance."
+  )
 }

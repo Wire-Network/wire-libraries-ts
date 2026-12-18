@@ -167,6 +167,42 @@ describe("Ethereum syndication", () => {
     await expect(client.quoteDeposit(20n)).resolves.toBe(18n)
   })
 
+  it("values only new shares after the fee rebase at the selected block", async () => {
+    const { client, token, pool, wallet, getBlockNumber } = fixture(true),
+      blockTag = 71
+    await client.read(wallet.address, blockTag)
+    const quote = await client.quoteDepositBudget(20n, {
+      syndicate: true,
+      blockTag
+    })
+    // 18 * 100 / 102 mints 17 shares, valued at floor(17 * 120 / 117).
+    expect(quote.expectedLiquidAmount).toBe(18n)
+    expect(quote.expectedReceipt).toBe(17n)
+    expect(token.totalSupply).toHaveBeenCalledWith({ blockTag })
+    expect(pool.maxSyndicationPerTransfer).toHaveBeenCalledWith({ blockTag })
+    expect(getBlockNumber).not.toHaveBeenCalled()
+    token.totalSupply.mockResolvedValueOnce(0n)
+    expect(
+      (await client.quoteDepositBudget(20n, { syndicate: true }))
+        .expectedReceipt
+    ).toBe(20n)
+  })
+
+  it("preserves a one-wei receipt loss and rejects a zero-share mint", async () => {
+    const { client, token } = fixture(),
+      amount = 10n ** 18n
+    token.totalSupply.mockResolvedValue(amount)
+    token.totalShares.mockResolvedValue(amount)
+    const quote = await client.quoteDepositBudget(amount + 2n, {
+      syndicate: true
+    })
+    expect(quote.expectedLiquidAmount).toBe(amount)
+    expect(quote.expectedReceipt).toBe(amount - 1n)
+    await expect(
+      client.quoteDepositBudget(3n, { syndicate: true })
+    ).rejects.toThrow(/zero liqETH shares/)
+  })
+
   it("pins the supply and fee to one block per deposit quote", async () => {
     const { client, getBlockNumber, token, deposit } = fixture()
     getBlockNumber.mockResolvedValueOnce(41)

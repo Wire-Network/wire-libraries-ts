@@ -106,3 +106,53 @@ describe("two-pool route", () => {
     expect(() => quoteSwapRoute(input)).not.toThrow(SwapRouteMinimumError)
   })
 })
+
+describe("getMinimumSwapRouteInput", () => {
+  const { getMinimumSwapRouteInput } = contracts.sysio.swap
+  test.each([0, 50, 100, 500])(
+    "matches a bounded independent scan at %i bps",
+    slippageBps => {
+      const route = options(),
+        [first, second] = route.pools,
+        at = (value: number) => ({
+          ...route,
+          slippageBps,
+          input: {
+            ...route.input,
+            quantity: Asset.fromUnits(value, "9,LIQETH").toString()
+          }
+        })
+      first.pool.pool1.quantity = "1.000000000 LIQETH"
+      first.pool.pool2.quantity = "1.000000000 WIRE"
+      second.pool.pool1.quantity = "7.000000000 LIQSOL"
+      second.pool.pool2.quantity = "4.000000000 WIRE"
+      if (slippageBps === 50) {
+        expect(() => quoteSwapRoute(at(6))).not.toThrow()
+        expect(() => quoteSwapRoute(at(8))).toThrow(SwapRouteMinimumError)
+        expect(getMinimumSwapRouteInput(at(8))).toBe(6n)
+      }
+      const firstValid = Array.from(
+        { length: 32 },
+        (_, index) => index + 1
+      ).find(value => {
+        try {
+          quoteSwapRoute(at(value))
+          return true
+        } catch (error) {
+          if (error instanceof SwapRouteMinimumError) return false
+          throw error
+        }
+      })
+      expect(firstValid).toBeDefined()
+      expect(getMinimumSwapRouteInput(at(32))).toBe(BigInt(firstValid!))
+      expect(() => getMinimumSwapRouteInput(at(firstValid! - 1))).toThrow(
+        SwapRouteMinimumError
+      )
+    }
+  )
+  test("preserves identity failures during the search", () => {
+    const route = options()
+    route.input.contract = "other"
+    expect(() => getMinimumSwapRouteInput(route)).toThrow(/match/)
+  })
+})

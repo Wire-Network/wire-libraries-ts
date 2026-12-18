@@ -149,6 +149,17 @@ describe("Solana syndication", () => {
         protocolFee: 9n,
         unspentBudget: 1n
       })
+      const observation = await client.quoteDepositBudgetAtSlot(100n)
+      expect(observation).toMatchObject({
+        slot: 123,
+        minimumDeposit: 17n,
+        quote: { depositAmount: 90n, protocolFee: 9n, unspentBudget: 1n }
+      })
+      expect(pricing).toHaveBeenCalledTimes(3)
+      pricing.mockRejectedValueOnce(new Error("Slot unavailable"))
+      await expect(client.quoteDepositBudgetAtSlot(100n)).rejects.toThrow(
+        "Slot unavailable"
+      )
       pricing.mockRejectedValueOnce(new Error("Pricing unavailable"))
       await expect(client.quoteDepositBudget(100n)).rejects.toThrow(
         "Pricing unavailable"
