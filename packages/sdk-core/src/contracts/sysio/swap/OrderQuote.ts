@@ -37,6 +37,8 @@ export interface SwapOrderQuoteOptions {
   expectedMint: bigint
   /** Projected custody receipt in the same units. Omit only to model receipt at par with the mint. */
   expectedReceipt?: bigint
+  /** Exact source LIQ to spend on Wire. Omit to spend the entire projected net release. */
+  input?: ExtendedAsset
   /** Total tolerance in basis points, charged once against the expected native payout. */
   slippageBps: number
   /** Part of that tolerance allocated upstream, defaulting to half rounded down. */
@@ -53,8 +55,10 @@ export interface SwapOrderQuote {
   grossCredit: bigint
   /** Single-tranche release fee in source shadow units. */
   syndicationFee: bigint
-  /** Exact source LIQ available for the proposed order under that release assumption. */
+  /** Exact source LIQ spent in the first pool. */
   input: ExtendedAsset
+  /** Projected net source LIQ left with the holder after that spend. */
+  remainder: ExtendedAsset
   /** LIQ to WIRE, with the order's one-unit bridge minimum. */
   first: SwapQuote
   /** Full WIRE proceeds to destination LIQ, with the order's min_return. */
@@ -173,6 +177,7 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     desyndication: config,
     expectedMint,
     expectedReceipt = expectedMint,
+    input: requestedInput,
     slippageBps,
     upstreamSlippageBps = Math.floor(slippageBps / 2)
   } = options
@@ -218,12 +223,26 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     syndicationFee = (grossCredit * rate) / QuoteBasisPoints,
     netCredit = grossCredit - syndicationFee
   if (netCredit <= 0n) throw new Error("Order requires positive net credit")
+  const sourceToken = source.pool.pool1
+  if (
+    requestedInput !== undefined &&
+    (!requestedInput || !matches(requestedInput, sourceToken))
+  )
+    throw new Error("Order input must match the source LIQ contract and symbol")
+  const spend = requestedInput
+    ? units(Asset.from(requestedInput.quantity))
+    : netCredit
+  if (!spend || spend > netCredit)
+    throw new Error(
+      "Order input must be positive and within the projected net credit"
+    )
+
   // net(g) = ceil(g * (10000 - rate) / 10000). Find the first g funding
   // the exact committed input, including the fee step at a tranche boundary.
   const fundingCredit =
-      ((netCredit - 1n) * QuoteBasisPoints) / (QuoteBasisPoints - rate) + 1n,
+      ((spend - 1n) * QuoteBasisPoints) / (QuoteBasisPoints - rate) + 1n,
     minimumCredit = fundingCredit > mintCredit ? fundingCredit : mintCredit,
-    input = poolAsset(source.pool.pool1, netCredit),
+    input = poolAsset(sourceToken, spend),
     first = quoteSwap({ ...source, input, slippageBps: 0 }),
     second = quoteSwap({ ...destination, input: first.output, slippageBps: 0 }),
     grossReturn = units(Asset.from(second.output.quantity)),
@@ -252,6 +271,7 @@ export function quoteSwapOrder(options: SwapOrderQuoteOptions): SwapOrderQuote {
     grossCredit,
     syndicationFee,
     input,
+    remainder: poolAsset(sourceToken, netCredit - spend),
     first: { ...first, minimumOutput: poolAsset(first.output, 1n) },
     second: { ...second, minimumOutput: minimumReturn },
     grossReturn,
