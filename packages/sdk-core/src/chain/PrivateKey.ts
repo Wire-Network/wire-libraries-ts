@@ -26,6 +26,13 @@ import {
   skToLE
 } from "../crypto/BLS.js"
 
+/** The `0x` / `0X` prefix libfc's `trim_hex_prefix` strips from an EM secret. */
+const HexPrefixPattern = /^0x/i
+/** Hex digits per byte; libfc left-pads an odd-length EM secret to a whole byte. */
+const HexDigitsPerByte = 2
+/** The digit libfc prepends to an odd-length EM secret. */
+const HexPadDigit = "0"
+
 export type PrivateKeyType = PrivateKey | string
 
 export class PrivateKey {
@@ -57,11 +64,8 @@ export class PrivateKey {
         isInstanceOf(error, Base58.DecodingError) &&
         error.code === Base58.ErrorCode.E_CHECKSUM
       ) {
-        const type = string.startsWith("PVT_R1")
-          ? KeyType.R1
-          : string.startsWith("PVT_EM")
-            ? KeyType.EM
-            : KeyType.K1
+        // Only K1/R1 strings carry a checksum.
+        const type = string.startsWith("PVT_R1") ? KeyType.R1 : KeyType.K1
         const data = new Bytes(error.info.data)
 
         if (data.length === 33) {
@@ -257,13 +261,22 @@ export class PrivateKey {
   }
 
   /**
-   * Return the key in Antelope/SYSIO PVT_<type>_<base58check> format.
+   * Return the key as `PVT_<type>_<payload>`, the form libfc's `private_key::to_string` writes:
+   * base58check for K1/R1, `0x` hex for EM, plain base58 of the 64-byte secret for ED, and
+   * the BLS encoding for BLS.
    */
   toString() {
-    if (this.type === KeyType.BLS) {
-      return `PVT_BLS_${blsEncode(this.data.array)}`
-    }
-    return `PVT_${this.type}_${Base58.encodeRipemd160Check(this.data, this.type)}`
+    return match(this.type)
+      .with(KeyType.BLS, () => `PVT_BLS_${blsEncode(this.data.array)}`)
+      .with(
+        KeyType.EM,
+        KeyType.ED,
+        () => `PVT_${this.type}_${this.toNativeString()}`
+      )
+      .otherwise(
+        () =>
+          `PVT_${this.type}_${Base58.encodeRipemd160Check(this.data, this.type)}`
+      )
   }
 
   /**
@@ -319,22 +332,17 @@ function decodeKey(value: string) {
       return { type, data }
     }
 
-    const size = match(type)
-      .with(KeyType.K1, KeyType.R1, KeyType.EM, () => 32)
-      .otherwise(() => undefined)
-
-    let data: Bytes
-    try {
-      data = Base58.decodeRipemd160Check(payload, size, type)
-    } catch (e) {
-      try {
-        let hex = payload
-        if (hex.startsWith("0x")) hex = hex.slice(2)
-        data = new Bytes(hexToArray(hex))
-      } catch {
-        throw e
-      }
-    }
+    // The payloads libfc's `private_key::from_string` parses: EM is hex with an
+    // optional 0x/0X, ED is base58 of the 64-byte secret, K1/R1 are base58check.
+    const data = match(type)
+      .with(KeyType.EM, () => decodeKeyEM(payload))
+      .with(KeyType.ED, () => Base58.decode(payload))
+      .with(KeyType.K1, KeyType.R1, () =>
+        Base58.decodeRipemd160Check(payload, 32, type)
+      )
+      .otherwise(() => {
+        throw new Error(`Unsupported private key type ${type}`)
+      })
     return { type, data }
   } else {
     // WIF format
@@ -347,4 +355,18 @@ function decodeKey(value: string) {
 
     return { type, data: data.droppingFirst() }
   }
+}
+
+/**
+ * Decode a `PVT_EM_` payload as libfc's `to_em_private_key` does: strip an optional `0x`/`0X`
+ * prefix, left-pad an odd digit count with one `0`, then decode the hex. The constructor
+ * enforces the 32-byte length.
+ *
+ * @internal
+ */
+function decodeKeyEM(payload: string): Bytes {
+  const hex = payload.replace(HexPrefixPattern, ""),
+    paddedLength = Math.ceil(hex.length / HexDigitsPerByte) * HexDigitsPerByte
+
+  return new Bytes(hexToArray(hex.padStart(paddedLength, HexPadDigit)))
 }
