@@ -29,7 +29,8 @@
   "files": [
     "lib/cjs",
     "lib/esm",
-    "README.md"
+    "README.md",
+    "docs/swap-quotes.md"
   ],
   "types": "lib/esm/index.d.ts",
   "main": "lib/cjs/index.js",
@@ -57,9 +58,11 @@
     "@wireio/outpost-ethereum-artifacts": "0.5.2",
     "@wireio/outpost-ethereum-artifacts-v0-4-3": "npm:@wireio/outpost-ethereum-artifacts@0.4.3",
     "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1": "npm:@wireio/outpost-ethereum-artifacts@0.5.0-preview.1",
+    "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1": "npm:@wireio/outpost-ethereum-artifacts@0.6.0-preview.1",
     "@wireio/outpost-solana-artifacts": "0.5.1",
     "@wireio/outpost-solana-artifacts-v0-4-2": "npm:@wireio/outpost-solana-artifacts@0.4.2",
     "@wireio/outpost-solana-artifacts-v0-5-0-preview-1": "npm:@wireio/outpost-solana-artifacts@0.5.0-preview.1",
+    "@wireio/outpost-solana-artifacts-v0-6-0-preview-2": "npm:@wireio/outpost-solana-artifacts@0.6.0-preview.2",
     "@wireio/sdk-core": "workspace:*",
     "ethers": "^6.15.0",
     "ts-pattern": "^5.9.0",

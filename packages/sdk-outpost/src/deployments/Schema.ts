@@ -2,7 +2,11 @@ import { PublicKey } from "@solana/web3.js"
 import { getAddress } from "ethers"
 import { z } from "zod"
 
-import { EthereumContractName, SolanaProgramName } from "./Types.js"
+import {
+  EthereumContractName,
+  NativePoolName,
+  SolanaProgramName
+} from "./Types.js"
 
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/),
   WireChainIdSchema = z.string().regex(/^[0-9a-f]{64}$/),
@@ -59,6 +63,8 @@ export const OutpostDeploymentProfileSchema = z
     ethereum: z.object({
       chainId: z.number().int().positive(),
       contracts: z.object({
+        [NativePoolName.LiqETHSplitParityPool]:
+          EthereumContractDeploymentProfileSchema.optional(),
         [EthereumContractName.WithdrawalQueue]:
           EthereumContractDeploymentProfileSchema.optional(),
 
@@ -84,7 +90,12 @@ export const OutpostDeploymentProfileSchema = z
         })
         .optional(),
       programs: z.object({
-        [SolanaProgramName.liqsolCore]: SolanaProgramDeploymentProfileSchema
+        [SolanaProgramName.liqsolCore]: SolanaProgramDeploymentProfileSchema,
+        // The producer ships a pool IDL and WASM. The deployment owns the program bytes.
+        [NativePoolName.liqSwap]: SolanaProgramDeploymentProfileSchema.extend({
+          programBinaryLength: z.number().int().positive(),
+          programBinarySha256: Sha256Schema
+        }).optional()
       })
     })
   })

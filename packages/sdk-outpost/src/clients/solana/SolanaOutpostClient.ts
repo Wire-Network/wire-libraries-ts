@@ -1,5 +1,9 @@
 import { SolanaSyndicationClient } from "./SolanaSyndicationClient.js"
+import type { SolanaSaleSnapshot } from "../../quotes/createSolanaSalePricing.js"
+import { readNativePoolSaleSnapshot } from "./readNativePoolSaleSnapshot.js"
 import { SolanaWithdrawalClient } from "./SolanaWithdrawalClient.js"
+import { createVerifiedSolanaQuoter } from "./createVerifiedSolanaQuoter.js"
+import type { PublicKey } from "@solana/web3.js"
 import { Program } from "@coral-xyz/anchor"
 import type { LiqsolCore } from "@wireio/outpost-solana-artifacts"
 import {
@@ -7,10 +11,18 @@ import {
   type LiqsolCore as Preview1LiqsolCore
 } from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
 import type { LiqsolCore as LiqsolCoreV042 } from "@wireio/outpost-solana-artifacts-v0-4-2"
+import type {
+  LiqSwapQuoter,
+  LiqsolCore as PoolCore
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 import { match } from "ts-pattern"
 
-import type { OutpostArtifactSuite } from "../../artifacts/Registry.js"
 import {
+  NativePoolArtifactSuite,
+  type OutpostArtifactSuite
+} from "../../artifacts/Registry.js"
+import {
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName
 } from "../../deployments/index.js"
@@ -41,20 +53,36 @@ export class SolanaOutpostClient {
       profile,
       connection: provider.connection
     })
-    return new SolanaOutpostClient(options, artifactSuite)
+    if (options.quoteWasm == null)
+      return new SolanaOutpostClient(options, artifactSuite)
+    if (artifactSuite !== NativePoolArtifactSuite)
+      throw new Error("This Solana deployment has no matching quote helper")
+    return new SolanaOutpostClient(
+      options,
+      artifactSuite,
+      await createVerifiedSolanaQuoter(options.quoteWasm)
+    )
   }
 
   private readonly liqsolCore: SolanaCoreProgram
 
   private constructor(
     private readonly options: SolanaOutpostClientOptions,
-    artifactSuite: OutpostArtifactSuite
+    private readonly artifactSuite: OutpostArtifactSuite,
+    private readonly quoter?: LiqSwapQuoter
   ) {
     const address =
       options.profile.solana.programs[SolanaProgramName.liqsolCore].address
 
     const idl = artifactSuite.solana.idls[SolanaProgramName.liqsolCore]
     // Anchor's constructor cannot infer its generic from the supplied IDL.
+    if (artifactSuite === NativePoolArtifactSuite) {
+      this.liqsolCore = new Program<PoolCore>(
+        { ...NativePoolArtifactSuite.solana.idls.liqsolCore, address },
+        options.provider
+      )
+      return
+    }
     if (isPreview1Idl(idl)) {
       this.liqsolCore = new Program<Preview1LiqsolCore>(
         { ...idl, address },
@@ -73,8 +101,48 @@ export class SolanaOutpostClient {
       throw new Error("Deployment profile has no liqSOL companion identities")
     return new SolanaSyndicationClient(
       this.liqsolCore,
-      this.profile.solana.liqsol
+      this.profile.solana.liqsol,
+      this.artifactSuite === NativePoolArtifactSuite
+        ? () => this.assertQuoter()
+        : undefined
     )
+  }
+
+  private assertQuoter(): LiqSwapQuoter {
+    if (!this.quoter)
+      throw new Error(
+        "Provide options.quoteWasm with the verified Solana quote WASM for preview deposits and pool pricing"
+      )
+    return this.quoter
+  }
+
+  private assertNativePool(): void {
+    if (
+      !this.profile.solana.programs[NativePoolName.liqSwap] ||
+      this.artifactSuite !== NativePoolArtifactSuite
+    )
+      throw new Error("Deployment profile has no verified liqSwap program")
+  }
+
+  /** Simulate the vault reward claim and observe sale reserves without signing or submitting. */
+  readNativePoolSaleSnapshot(
+    authority: PublicKey
+  ): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">>
+  /** Include an existing payout owner's lamports at the same simulation slot. */
+  readNativePoolSaleSnapshot(
+    authority: PublicKey,
+    recipient: PublicKey
+  ): Promise<SolanaSaleSnapshot>
+  /** No signer or wallet approval is required for either read. */
+  readNativePoolSaleSnapshot(authority: PublicKey, recipient?: PublicKey) {
+    this.assertNativePool()
+    return readNativePoolSaleSnapshot(this, authority, recipient)
+  }
+
+  /** Source-owned pricing on caller-supplied, post-yield balances from one slot. */
+  get nativePool(): LiqSwapQuoter {
+    this.assertNativePool()
+    return this.assertQuoter()
   }
 
   /** Provider verified against the configured Solana cluster. */

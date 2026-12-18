@@ -354,8 +354,120 @@ settlement. The caller must check authority, Andon, custody coverage and output
 delivery, reject zero output/minimum dust quotes, and enforce the minimum output
 on-chain. Tolerance is caller policy, not a fee or validity guarantee. The
 helper rejects unsafe numeric inputs, malformed values and overflow; it does not
-model corrupt uint128 wraparound or multi-hop routing. Unit vectors cover
+model corrupt uint128 wraparound. For two-pool routing, use the composition
+helper below. Unit vectors cover
 arithmetic; they do not establish live deployment parity.
+
+### Two-pool routes and transfer allowance
+
+`contracts.sysio.swap.quoteSwapRoute({ pools: [first, second], input, slippageBps })`
+composes two distinct pools from the same depot. Read both pool/yield snapshots
+as one set using the coherence rules above. It returns `first`, `second`, the
+fixed `intermediate` spend, estimated `remainder`, and `referenceOutput` used to
+set the original route minimum. The reference prices the full first-hop output;
+`second.output` estimates delivery from the fixed intermediate spend. The first minimum funds
+the second hop; the final minimum uses one end-to-end tolerance. Execute both
+hops atomically with those minima. Excess intermediate tokens remain in the
+wallet. `SwapRouteMinimumError` identifies dust or an unsatisfied route minimum;
+malformed state and token mismatches remain errors. This is not route discovery
+or cross-chain execution.
+
+`getMinimumSwapRouteInput` accepts the same options with `input` set to the
+available balance. It returns the first usable source amount in base units.
+Rounded intermediate spends can make a larger amount fail. Requote the chosen
+amount against fresh state before review.
+
+`contracts.sysio.synd.getSyndicationAllowance({ config, bucket, direction, chainTime })`
+projects the current time-based release/return bucket from generated `syndconfig`
+and `buckets` rows and observed depot block time. It returns exact base-unit
+`available`, `burst` and per-second `refill`. Supply an explicitly verified absent
+bucket as `null`; failed or incomplete reads cannot establish allowance. Pair and
+direction mismatches, unsafe integers and backwards observations are rejected.
+This follows the [time-based bucket implementation](https://github.com/Wire-Network/wire-sysio/blob/623479394b331239fe05d503aa1222fbc4c95e69/docs/sysio-synd.md).
+Retained epoch-based deployments require their existing consumer read path.
+
+Allowance is advisory, not reserved capacity: inbound principal can release in
+tranches, whereas a desyndication must fit its full gross amount including fees.
+Source buffers, underwriting shortfalls, custody stops and outpost delivery are
+separate observations. Neither helper establishes available underwriting capital
+or a delivery ETA. Consumers retain observation identity/time, refresh before
+signing, simulate candidates and enforce the actual contract checks. OPP limits
+do not restrict depot-only swaps. Gas pricing and cross-chain execution are not
+included.
+
+### Reusable quote amounts and desyndication
+
+`getMinimumOutput(expectedNet, slippageBps)` floors one tolerance against exact
+`bigint` recipient units. `contracts.sysio.synd.quoteDesyndication({ config, request })`
+mirrors the generated `quotedesynd` request/result using a supplied policy row;
+fees and net are exact strings. Capacity, wallet links and execution remain separate.
+See the [shared quote composition guide](https://github.com/Wire-Network/wire-libraries-ts/blob/master/packages/sdk-outpost/docs/swap-quotes.md).
+
+### Draft v4 swap orders
+
+Use `contracts.sysio.swap.quoteSwapOrder` for an indicative ETH → SOL or SOL →
+ETH order. The draft
+[WIRE order](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.swap/sysio.swap.cpp#L334-L359)
+spends the entire first output in the second pool. The Hub's `quoteSwapRoute`
+has a different spending rule.
+
+Supply both coherent LIQ/WIRE snapshots in trade order, the matching
+`sysio.synd` configuration rows as `syndication` and `desyndication`,
+`expectedMint` after entry fees, and `slippageBps`. Supply `expectedReceipt`
+when the custody estimate reflects share rounding. Omitting it models a receipt
+equal to the mint. Both amounts use liqETH wei or liqSOL base units. The
+supported
+[v4 bootstrap pairs](https://github.com/Wire-Network/wire-tools-ts/blob/018ee1bb8736abfcf9c05b2f882a5bdc2b9299d4/packages/cluster-tool/src/Constants.ts#L246-L259)
+are `ETHEREUM` with `LIQETH` and `SOLANA` with `LIQSOL`. Verify the registered
+pair symbols, chain families and exact policy keys independently. The helper
+does no discovery, RPC or execution.
+
+- **ETH entry fixes the Wire spend.** The draft
+  [Ethereum gateway](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L536-L565)
+  checks only `minimumCredit` (`minCredit`) in nine-decimal gross shadow units.
+  Use the higher of `minimumMint` rounded up to shadow units and the least
+  gross credit that funds the quoted `input` after the release fee.
+  At 5 bps, 999,999,999 gross units fund 999,500,000 net units. A 995,000,000
+  floor would leave the order 4,997,500 units short.
+- This deliberately leaves little or no ETH entry tolerance. A higher deposit
+  fee that pushes credit below the floor reverts the deposit. Requote before
+  retrying. Increasing `upstreamSlippageBps` relaxes the return floor but
+  cannot lower the funding requirement. At zero upstream tolerance the helper
+  rejects a fractional-gwei mint because `grossCredit` rounds down.
+- `input` deducts the
+  [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
+  for a single tranche. With an unchanged rate, flooring fees on separate
+  tranches can reduce the total fee. Pass distinct, verified net releases for
+  the order to `getSwapOrderFundingShortfall(input, releases)`. Wait for zero
+  remaining units and verify the holder's spendable balance before execution.
+  Extra credit does not change the signed amount.
+- Check `grossCredit` against observed release capacity and `grossReturn`
+  against the full outbound allowance. `desyndication.fee` is the expected cost.
+  For an admissible quote, `maximumFee` uses the fee at `desynd_burst`, the
+  largest gross return the current policy can admit. A better fill can then
+  pay a higher percentage fee without lowering the recipient's floor. Above
+  burst the quote retains the estimated fee for diagnostics only. Recheck
+  policy and capacity before using any proposed terms. The
+  [order return](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1675-L1692)
+  checks `minimumReturn` (`min_return`) again **after** the fee. Both the fee
+  and return use destination shadow units.
+- Quote the destination sale separately for `expectedDelivery` and
+  `minimumDelivery` in outpost token units. Account for actual share conversion,
+  sale fees and available liquidity at each size. Pass recipient proceeds to
+  `quoteSwapOrderSettlement({ order, expectedNative, nativeAtMinimumReturn, settlementMargin })`
+  in lamports or wei. It returns the native floor in those units, rounded up to
+  whole gwei for the
+  [ETH filler](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L741-L756).
+  The draft `min_native` field uses lamports or gwei. The optional margin
+  defaults to zero and requires that much extra net above the floor at both
+  sizes.
+
+The mint and net LIQ floors use `upstreamSlippageBps` (default half the total
+rounded down) against their respective quotes. The final floor uses the one
+total tolerance against expected net native proceeds. Round all floors up and
+refuse unsupported minima. Confirm source and destination capacity, fresh
+pricing and actual delivery separately. These estimates establish neither
+deployed order support nor a reserved sale.
 
 ### Pool pricing and valuation
 

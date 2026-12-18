@@ -1,3 +1,5 @@
+import { QuoteBasisPoints } from "../../../quotes/Slippage.js"
+export { assertQuoteTolerance } from "../../../quotes/Slippage.js"
 import { Asset } from "../../../chain/Asset.js"
 import type { ExtendedAsset } from "../../../types/SysioContractTypes.js"
 import type { SwapPoolSnapshot } from "./Types.js"
@@ -5,7 +7,7 @@ import type { SwapPoolSnapshot } from "./Types.js"
 /** Arithmetic constants pinned to sysio.swap and shadow_yield.hpp. */
 export namespace SwapQuoteConstants {
   /** Basis-point denominator for the pool fee and caller's output tolerance. */
-  export const FeeDenominator = 10_000n
+  export const FeeDenominator = QuoteBasisPoints
   /** Smallest fee charged by a nonzero fee rate, in output units. */
   export const MinimumFee = 1n
   /** Cumulative WIRE-per-shadow-unit index scale. */
@@ -14,6 +16,23 @@ export namespace SwapQuoteConstants {
   export const MaxAssetAmount = (1n << 62n) - 1n
   /** Largest value representable by the shadow index's uint128 ABI field. */
   export const MaxYieldIndex = (1n << 128n) - 1n
+}
+
+/** Round a nonnegative rational upward, for exact shares or order minima. */
+export function ceil(numerator: bigint, denominator: bigint): bigint {
+  return (numerator + denominator - 1n) / denominator
+}
+
+/** Reject aliasing the same LP identity in a two-pool quote. */
+export function assertDistinctPools(
+  firstPool: SwapPoolSnapshot,
+  secondPool: SwapPoolSnapshot
+): void {
+  if (
+    Asset.from(firstPool.pool.supply).symbol.name ===
+    Asset.from(secondPool.pool.supply).symbol.name
+  )
+    throw new Error("A route requires two distinct pools")
 }
 
 /** Reject lossy numbers and values outside the supplied unsigned domain. */
@@ -55,7 +74,10 @@ export function accruedPoolYield(options: SwapPoolSnapshot): bigint {
     ) {
       throw new Error("Yield leg must be the first pool leg")
     }
-    if (!options.yield)
+    if (
+      options.yield?.account === undefined ||
+      options.yield?.index === undefined
+    )
       throw new Error("Yield pool requires its holder and index snapshot")
     const { account, index } = options.yield,
       current = index ? unsigned(index.index, MaxYieldIndex) : 0n
@@ -77,16 +99,6 @@ export function accruedPoolYield(options: SwapPoolSnapshot): bigint {
     throw new Error("Accrued yield exceeds the pool asset range")
   }
   return accrued
-}
-
-/** Validate explicit basis-point tolerance shared by swap and LP estimates. */
-export function assertQuoteTolerance(value: number): void {
-  if (
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value >= Number(SwapQuoteConstants.FeeDenominator)
-  )
-    throw new Error("Invalid quote tolerance")
 }
 
 /** Render exact nonnegative base units in a pool leg's issuing contract/precision. */

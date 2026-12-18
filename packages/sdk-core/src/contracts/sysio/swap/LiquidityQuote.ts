@@ -1,7 +1,9 @@
+import { getMinimumOutput } from "../../../quotes/Slippage.js"
 import { Asset } from "../../../chain/Asset.js"
 import {
   accruedPoolYield,
   assertQuoteTolerance,
+  ceil,
   poolAsset,
   units,
   SwapQuoteConstants
@@ -14,11 +16,6 @@ import type {
 
 /** sysio.swap::ADD_LIQUIDITY_FEE: one basis point, charged separately per leg. */
 const AddLiquidityFeeBps = 1n
-
-/** Round a nonnegative rational upward, as the contract's share mint does. */
-function ceil(numerator: bigint, denominator: bigint): bigint {
-  return (numerator + denominator - 1n) / denominator
-}
 
 /** Validate exact shares and accrue yield before a share mint or burn. */
 function snapshot(options: LiquidityQuoteOptions) {
@@ -111,19 +108,17 @@ export function quoteRemoveLiquidity(
 ): RemoveLiquidityQuote {
   const state = snapshot(options),
     { pool, slippageBps } = options,
-    { FeeDenominator } = SwapQuoteConstants,
     remaining = state.total - state.amount,
     first = (state.first * state.amount) / state.total,
-    second = (state.second * state.amount) / state.total,
-    factor = FeeDenominator - BigInt(slippageBps)
+    second = (state.second * state.amount) / state.total
   if (remaining <= 0n || remaining < state.locked)
     throw new Error("Cannot remove locked shares or empty the pool")
   return {
     shares: state.shares.toString(),
     output1: poolAsset(pool.pool1, first),
     output2: poolAsset(pool.pool2, second),
-    minimum1: poolAsset(pool.pool1, (first * factor) / FeeDenominator),
-    minimum2: poolAsset(pool.pool2, (second * factor) / FeeDenominator),
+    minimum1: poolAsset(pool.pool1, getMinimumOutput(first, slippageBps)),
+    minimum2: poolAsset(pool.pool2, getMinimumOutput(second, slippageBps)),
     accruedYield: poolAsset(pool.pool2, state.accrued)
   }
 }

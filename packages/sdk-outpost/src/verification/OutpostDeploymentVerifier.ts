@@ -12,17 +12,27 @@ import {
 import {
   assertEthereumRuntimeSuiteCompatibility,
   assertOutpostArtifactSuiteCompatibility,
+  assertSolanaProgramBinary,
   assertSolanaProgramSuiteCompatibility
 } from "../artifacts/SuiteCompatibility.js"
 import {
   EthereumContractName,
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
   type OutpostDeploymentProfile
 } from "../deployments/index.js"
 import type { OutpostDeploymentVerificationInput } from "./Types.js"
 
-const EmptyEthereumCode = "0x",
+const EthereumContracts = [
+    ...Object.values(EthereumContractName),
+    NativePoolName.LiqETHSplitParityPool
+  ] as const,
+  SolanaPrograms = [
+    ...Object.values(SolanaProgramName),
+    NativePoolName.liqSwap
+  ] as const,
+  EmptyEthereumCode = "0x",
   Eip1967ImplementationStorageSlot =
     "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
   Eip1967ImplementationAddressOffset = 12,
@@ -85,11 +95,16 @@ async function verifyEthereum(
     )
   }
 
+  const blockTag = profile.ethereum.contracts[
+    NativePoolName.LiqETHSplitParityPool
+  ]
+    ? await provider.getBlockNumber()
+    : "latest"
   await Promise.all(
-    Object.values(EthereumContractName).map(async contractName => {
+    EthereumContracts.map(async contractName => {
       const contract = profile.ethereum.contracts[contractName]
       if (contract == null) return
-      const proxyCode = await provider.getCode(contract.address)
+      const proxyCode = await provider.getCode(contract.address, blockTag)
 
       if (proxyCode === EmptyEthereumCode) {
         throw new Error(
@@ -99,7 +114,8 @@ async function verifyEthereum(
 
       const implementationWord = await provider.getStorage(
           contract.address,
-          Eip1967ImplementationStorageSlot
+          Eip1967ImplementationStorageSlot,
+          blockTag
         ),
         implementationAddress = getAddress(
           dataSlice(implementationWord, Eip1967ImplementationAddressOffset)
@@ -111,7 +127,10 @@ async function verifyEthereum(
         )
       }
 
-      const implementationCode = await provider.getCode(implementationAddress)
+      const implementationCode = await provider.getCode(
+        implementationAddress,
+        blockTag
+      )
       if (implementationCode === EmptyEthereumCode) {
         throw new Error(
           `Ethereum ${contractName} implementation is not deployed at ${implementationAddress}`
@@ -152,11 +171,12 @@ async function verifySolana(
   }
 
   await Promise.all(
-    Object.values(SolanaProgramName).map(async programName => {
-      const program = profile.solana.programs[programName],
-        programAccount = await connection.getAccountInfo(
-          new PublicKey(program.address)
-        )
+    SolanaPrograms.map(async programName => {
+      const program = profile.solana.programs[programName]
+      if (programName === NativePoolName.liqSwap && !program) return
+      const programAccount = await connection.getAccountInfo(
+        new PublicKey(program.address)
+      )
 
       if (programAccount == null || !programAccount.executable) {
         throw new Error(
@@ -224,6 +244,14 @@ async function verifySolana(
         throw new Error(
           `Solana ${programName} ProgramData mismatch: expected ${program.programDataSha256}, received ${programDataSha256}`
         )
+      }
+      if (programName === NativePoolName.liqSwap) {
+        assertSolanaProgramBinary(
+          programName,
+          programDataAccount.data,
+          profile.solana.programs[NativePoolName.liqSwap]
+        )
+        return
       }
       assertSolanaProgramSuiteCompatibility(
         programName,

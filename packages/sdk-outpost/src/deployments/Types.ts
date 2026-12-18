@@ -4,6 +4,12 @@ export enum OutpostChainFamily {
   solana = "solana"
 }
 
+/** Optional pool identities. Retained suites only have the common contract and program keys. */
+export enum NativePoolName {
+  LiqETHSplitParityPool = "LiqETHSplitParityPool",
+  liqSwap = "liqSwap"
+}
+
 /** Ethereum contracts owned by the current outpost deployment. */
 export enum EthereumContractName {
   BAR = "BAR",

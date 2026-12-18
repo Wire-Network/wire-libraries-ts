@@ -1,12 +1,13 @@
 import { getBytes, sha256 as ethersSha256 } from "ethers"
 
 import {
-  EthereumContractName,
+  NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
   type OutpostDeploymentProfile
 } from "../deployments/index.js"
 import {
+  NativePoolArtifactSuite,
   outpostArtifactInterfaceMismatches,
   type OutpostArtifactSuite
 } from "./Registry.js"
@@ -52,11 +53,14 @@ function normalizeEthereumRuntimeCode(
 
 /** Verify live Ethereum code against one producer runtime template. */
 export function assertEthereumRuntimeSuiteCompatibility(
-  contractName: EthereumContractName,
+  contractName: keyof OutpostDeploymentProfile["ethereum"]["contracts"],
   code: string,
   suite: OutpostArtifactSuite
 ): void {
-  const artifact = suite.ethereum.manifest.contracts[contractName],
+  const artifact =
+      contractName === NativePoolName.LiqETHSplitParityPool
+        ? NativePoolArtifactSuite.ethereum.manifest.contracts[contractName]
+        : suite.ethereum.manifest.contracts[contractName],
     runtimeReferences = [
       ...artifact.runtimeLinkReferences,
       ...artifact.runtimeImmutableReferences
@@ -82,9 +86,27 @@ export function assertSolanaProgramSuiteCompatibility(
   programData: Uint8Array,
   suite: OutpostArtifactSuite
 ): void {
-  const artifact = suite.solana.manifest.programs[programName],
-    programBinaryEnd =
-      SolanaProgramDataMetadataByteLength + artifact.programBinaryLength
+  assertSolanaProgramBinary(
+    programName,
+    programData,
+    suite.solana.manifest.programs[programName]
+  )
+}
+
+type SolanaProgramBinaryIdentity =
+  | OutpostArtifactSuite["solana"]["manifest"]["programs"]["liqsolCore"]
+  | NonNullable<
+      OutpostDeploymentProfile["solana"]["programs"][NativePoolName.liqSwap]
+    >
+
+/** Match only the executable bytes after the loader header and before account padding. */
+export function assertSolanaProgramBinary(
+  programName: keyof OutpostDeploymentProfile["solana"]["programs"],
+  programData: Uint8Array,
+  artifact: SolanaProgramBinaryIdentity
+): void {
+  const programBinaryEnd =
+    SolanaProgramDataMetadataByteLength + artifact.programBinaryLength
 
   if (programData.length < programBinaryEnd) {
     throw new Error(

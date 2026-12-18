@@ -1,4 +1,11 @@
-import { getBytes, hexlify, Network, sha256, zeroPadValue } from "ethers"
+import {
+  getBytes,
+  hexlify,
+  Network,
+  sha256,
+  toBeHex,
+  zeroPadValue
+} from "ethers"
 
 import {
   EthereumContractName,
@@ -68,6 +75,45 @@ describe("EthereumOutpostClient", () => {
     expect(firstClient.profile.wire.chainId).not.toBe(
       secondClient.profile.wire.chainId
     )
+  })
+
+  it("should reject a manager or pool pointing to another verified deployment on the same chain", async () => {
+    const profile = createOutpostDeploymentProfileFixture(),
+      other = createOutpostDeploymentProfileFixture()
+    other.ethereum.contracts.LiqEthToken.address = toBeHex(0x999, 20)
+    const provider = createEthereumProviderFixture(profile),
+      client = await createEthereumClient({ profile, connection: provider }),
+      second = await createEthereumClient({
+        profile: other,
+        connection: createEthereumProviderFixture(other)
+      }),
+      { token, depositManager, pool } = client.syndication,
+      expected = await token.getAddress(),
+      foreign = await second.syndication.token.getAddress()
+    expect(expected).not.toBe(foreign)
+    jest.spyOn(provider, "getBlockNumber").mockResolvedValue(42)
+    let managerToken = foreign
+    const call = jest
+      .spyOn(provider, "call")
+      .mockImplementation(async ({ data }) => {
+        if (data === token.totalSupply.fragment.selector) return toBeHex(0n, 32)
+        if (data === depositManager.liqEth.fragment.selector)
+          return toBeHex(managerToken, 32)
+        if (data === pool.liqETH.fragment.selector) return toBeHex(foreign, 32)
+        throw new Error("Unexpected deposit view")
+      })
+    await expect(client.syndication.quoteDepositBudget(10n)).rejects.toThrow(
+      "do not match"
+    )
+    expect(call).toHaveBeenCalledTimes(2)
+    managerToken = expected
+    await expect(
+      client.syndication.quoteDepositBudget(10n, { syndicate: true })
+    ).rejects.toThrow("do not match")
+    expect(call).toHaveBeenCalledTimes(5)
+    expect(call.mock.calls.map(([request]) => request.blockTag)).toEqual([
+      42, 42, 42, 42, 42
+    ])
   })
 
   it("keeps existing Ethereum clients usable when BAR is not deployed", async () => {

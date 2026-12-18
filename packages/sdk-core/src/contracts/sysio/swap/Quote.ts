@@ -1,3 +1,4 @@
+import { getMinimumOutput } from "../../../quotes/Slippage.js"
 import { Asset } from "../../../chain/Asset.js"
 import type { ExtendedAsset } from "../../../types/SysioContractTypes.js"
 import type { SwapQuote, SwapQuoteOptions } from "./Types.js"
@@ -57,8 +58,7 @@ export function quoteSwap(options: SwapQuoteOptions): SwapQuote {
           : MinimumFee
         : 0n,
     output = gross - fee,
-    minimum =
-      (output * (FeeDenominator - BigInt(slippageBps))) / FeeDenominator,
+    minimum = getMinimumOutput(output, slippageBps),
     asset = (value: bigint): ExtendedAsset => poolAsset(outputLeg, value)
   return {
     grossOutput: asset(gross),

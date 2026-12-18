@@ -1,4 +1,3 @@
-import type { EthereumContractMap } from "./Types.js"
 import {
   computeAddress,
   getAddress,
@@ -7,7 +6,22 @@ import {
   type Provider,
   type Signer
 } from "ethers"
+
+import type { EthereumOutpostArtifactSuite } from "../../artifacts/Registry.js"
+import {
+  NativeDepositRejected,
+  type NativeDepositBudgetQuote
+} from "../../quotes/index.js"
+import type { EthereumContractMap } from "./Types.js"
 import { assertEthereumSigner, ethereumProvider } from "./Connection.js"
+
+/** Additional contract checks for a deposit that will be syndicated. */
+export interface EthereumDepositQuoteOptions {
+  /** Verify the custody pool's liquid token at the pricing block. */
+  syndicate?: boolean
+  /** Pin entry pricing to the same block as the caller's policy reads. */
+  blockTag?: number
+}
 
 /** Exact external-wallet balances and configured deposit/syndication limits. */
 export interface EthereumSyndicationState {
@@ -31,6 +45,7 @@ export interface EthereumSyndicationState {
   syndicationPaused: boolean
 }
 const CompressedPublicKeyLength = 33,
+  MaximumTokenAmount = (1n << 256n) - 1n,
   MaxDepotDecimals = 9
 
 /** User operations only; never bootstraps pools or claims Wire settlement. */
@@ -43,15 +58,16 @@ export class EthereumSyndicationClient {
     readonly token: EthereumContractMap["LiqEthToken"],
     /** Verified syndication custody contract. */
     readonly pool: EthereumContractMap["SyndicationPool"],
-    private readonly connection: Provider | Signer
+    private readonly connection: Provider | Signer,
+    private readonly suite: EthereumOutpostArtifactSuite
   ) {}
 
   /** Convert the contract's minimum credited depot units to external LIQ base units. */
-  private async minimumSyndication(): Promise<bigint> {
+  private async minimumSyndication(blockTag?: number): Promise<bigint> {
     if (!("minSyndication" in this.pool)) return 1n
     const [minimum, precision] = await Promise.all([
-      this.pool.minSyndication(),
-      this.pool.liqTokenPrecision()
+      this.pool.minSyndication({ blockTag }),
+      this.pool.liqTokenPrecision({ blockTag })
     ])
     const scale =
       10n ** BigInt(Math.max(0, Number(precision) - MaxDepotDecimals))
@@ -59,12 +75,28 @@ export class EthereumSyndicationClient {
     return (BigInt(minimum) || 1n) * scale
   }
 
+  private async assertToken(syndicate: boolean, blockTag?: number) {
+    const [token, managerToken, poolToken] = await Promise.all([
+      this.token.getAddress(),
+      this.depositManager.liqEth({ blockTag }),
+      syndicate ? this.pool.liqETH({ blockTag }) : null
+    ])
+    if (
+      getAddress(managerToken) !== getAddress(token) ||
+      (syndicate && getAddress(poolToken) !== getAddress(token))
+    )
+      throw new Error(
+        "Deposit and syndication contracts do not match the verified liqETH token"
+      )
+  }
+
   /** Read balances and verify deposit and custody use the same liquid token. */
-  async read(owner: string): Promise<EthereumSyndicationState> {
-    const tokenAddress = await this.token.getAddress(),
+  async read(
+    owner: string,
+    blockTag?: number
+  ): Promise<EthereumSyndicationState> {
+    const provider = ethereumProvider(this.connection),
       [
-        depositToken,
-        poolToken,
         nativeBalance,
         liquidBalance,
         allowance,
@@ -75,26 +107,17 @@ export class EthereumSyndicationClient {
         tokenPaused,
         poolPaused
       ] = await Promise.all([
-        this.depositManager.liqEth(),
-        this.pool.liqETH(),
-        ethereumProvider(this.connection).getBalance(owner),
-        this.token.balanceOf(owner),
-        this.token.allowance(owner, await this.pool.getAddress()),
-        this.token.decimals(),
-        this.depositManager.minDeposit(),
-        this.minimumSyndication(),
-        this.pool.maxSyndicationPerTransfer(),
-        this.token.paused(),
-        this.pool.paused()
+        provider.getBalance(owner, blockTag),
+        this.token.balanceOf(owner, { blockTag }),
+        this.token.allowance(owner, await this.pool.getAddress(), { blockTag }),
+        this.token.decimals({ blockTag }),
+        this.depositManager.minDeposit({ blockTag }),
+        this.minimumSyndication(blockTag),
+        this.pool.maxSyndicationPerTransfer({ blockTag }),
+        this.token.paused({ blockTag }),
+        this.pool.paused({ blockTag }),
+        this.assertToken(true, blockTag)
       ])
-    if (
-      getAddress(depositToken) !== getAddress(tokenAddress) ||
-      getAddress(poolToken) !== getAddress(tokenAddress)
-    ) {
-      throw new Error(
-        "Deposit and syndication contracts do not match the verified liqETH token"
-      )
-    }
     return {
       nativeBalance,
       liquidBalance,
@@ -108,15 +131,96 @@ export class EthereumSyndicationClient {
     }
   }
 
-  /** Estimate external liqETH minted, before share rounding. */
-  async quoteDeposit(amount: bigint): Promise<bigint> {
-    if (amount <= 0n) throw new Error("Deposit amount must be positive")
-    return (
-      amount -
-      ((await this.token.totalSupply()) === 0n
-        ? 0n
-        : await this.depositManager.procFee(amount))
+  /** Estimate liqETH before share rounding using supply and fee at one block height. */
+  async quoteDeposit(
+    amount: bigint,
+    options: EthereumDepositQuoteOptions = {}
+  ): Promise<bigint> {
+    return (await this.depositPricing(amount, options)).expectedLiquidAmount
+  }
+
+  private async depositPricing(
+    amount: bigint,
+    { syndicate = false, blockTag: requestedBlock }: EthereumDepositQuoteOptions
+  ) {
+    if (
+      typeof amount !== "bigint" ||
+      amount <= 0n ||
+      amount > MaximumTokenAmount
     )
+      throw new Error("Deposit amount must be a positive uint256")
+    const blockTag =
+        requestedBlock ??
+        (await ethereumProvider(this.connection).getBlockNumber()),
+      overrides = { blockTag }
+    const [supply] = await Promise.all([
+      this.token.totalSupply(overrides),
+      this.assertToken(syndicate, blockTag)
+    ])
+    if (supply === 0n)
+      return {
+        expectedLiquidAmount: amount,
+        ...(syndicate && this.suite.capDepositFeeAtTotalShares
+          ? { expectedReceipt: amount }
+          : {})
+      }
+
+    // Older managers also expose procFee, but do not bound it by holder shares.
+    if (!this.suite.capDepositFeeAtTotalShares)
+      return {
+        expectedLiquidAmount:
+          amount - (await this.depositManager.procFee(amount, overrides))
+      }
+    if (!("totalShares" in this.token))
+      throw new Error("Missing liqETH totalShares binding for capped deposits")
+    const [fee, shares] = await Promise.all([
+      this.depositManager.procFee(amount, overrides),
+      this.token.totalShares(overrides)
+    ])
+    const charged = fee > shares ? shares : fee,
+      expectedLiquidAmount = amount - charged
+    if (!syndicate || expectedLiquidAmount <= 0n)
+      return { expectedLiquidAmount }
+    if (!shares || supply + amount > MaximumTokenAmount)
+      throw new Error("Invalid liqETH supply or shares for custody")
+    // DepositManager credits the fee to existing holders before minting.
+    // The direct gateway values only newly minted shares at the post-mint index.
+    const minted = (expectedLiquidAmount * shares) / (supply + charged)
+    if (!minted)
+      throw new NativeDepositRejected("Deposit would mint zero liqETH shares")
+    if (shares + minted > MaximumTokenAmount)
+      throw new NativeDepositRejected("Deposit exceeds the liqETH share range")
+    const expectedReceipt = (minted * (supply + amount)) / (shares + minted)
+    if (!expectedReceipt)
+      throw new NativeDepositRejected("Deposit would credit zero liqETH")
+    return { expectedLiquidAmount, expectedReceipt }
+  }
+
+  /**
+   * Quote an ETH budget through the existing deposit fee view. No wallet or
+   * signing is needed. With syndicate enabled the capped manager also returns
+   * the projected direct custody receipt after both share conversions.
+   */
+  async quoteDepositBudget(
+    budget: bigint,
+    options: EthereumDepositQuoteOptions = {}
+  ): Promise<NativeDepositBudgetQuote> {
+    const pricing = await this.depositPricing(budget, options),
+      { expectedLiquidAmount } = pricing
+    if (expectedLiquidAmount <= 0n)
+      throw new NativeDepositRejected(
+        "Deposit fee must leave positive LIQ within the budget"
+      )
+    if (expectedLiquidAmount > budget)
+      throw new Error("Quoted liqETH exceeds the native deposit budget")
+    return {
+      budget,
+      depositAmount: budget,
+      protocolFee: budget - expectedLiquidAmount,
+      nativeDebit: budget,
+      ...pricing,
+      unspentBudget: 0n
+    }
   }
 
   /** Submit one deposit; callers save the hash before waiting for confirmation. */

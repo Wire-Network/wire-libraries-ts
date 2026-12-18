@@ -14,6 +14,8 @@ import {
 
 import {
   EthereumContractName,
+  NativePoolArtifactManifests,
+  NativePoolName,
   OutpostArtifactManifests,
   type OutpostDeploymentProfile,
   SolanaProgramName,
@@ -55,11 +57,16 @@ function createEthereumAddress(index: number): string {
 
 /** Create deployment-substituted live code from one producer runtime template. */
 export function createEthereumImplementationCode(
-  contractName: EthereumContractName,
+  contractName: keyof OutpostDeploymentProfile["ethereum"]["contracts"],
   artifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   packageName = artifacts.package.name
 ): string {
-  const artifact = artifacts.contracts[contractName],
+  const artifact =
+      contractName === NativePoolName.LiqETHSplitParityPool
+        ? NativePoolArtifactManifests.ethereum.contracts[
+            NativePoolName.LiqETHSplitParityPool
+          ]
+        : artifacts.contracts[contractName],
     runtimeCode = Buffer.from(
       readFileSync(
         PackageRequire.resolve(`${packageName}/${artifact.runtimeBytecodePath}`)
@@ -174,7 +181,7 @@ export function createEthereumProviderFixture(
     )
     if (implementation != null) {
       return createEthereumImplementationCode(
-        implementation[0] as EthereumContractName,
+        implementation[0] as keyof OutpostDeploymentProfile["ethereum"]["contracts"],
         artifacts,
         packageName
       )
@@ -202,16 +209,23 @@ export function createEthereumProviderFixture(
 /** Create a Solana provider aligned with one deployment profile. */
 export function createSolanaProviderFixture(
   profile: OutpostDeploymentProfile,
-  programData: Buffer = createSolanaProgramDataAccountData()
+  programData: Buffer = createSolanaProgramDataAccountData(),
+  poolData?: Buffer
 ): AnchorProvider {
   const connection = new Connection(TestSolanaRpcUrl),
     provider = new AnchorProvider(connection, new Wallet(Keypair.generate())),
-    program = profile.solana.programs[SolanaProgramName.liqsolCore]
+    { liqsolCore, liqSwap } = profile.solana.programs
 
   jest
     .spyOn(connection, "getGenesisHash")
     .mockResolvedValue(profile.solana.genesisHash)
   jest.spyOn(connection, "getAccountInfo").mockImplementation(async address => {
+    const pool =
+        liqSwap &&
+        [liqSwap.address, liqSwap.programDataAddress].includes(
+          address.toBase58()
+        ),
+      program = pool ? liqSwap : liqsolCore
     if (address.equals(new PublicKey(program.address))) {
       return {
         data: createSolanaProgramAccountData(program.programDataAddress),
@@ -223,7 +237,7 @@ export function createSolanaProviderFixture(
     }
     if (address.equals(new PublicKey(program.programDataAddress))) {
       return {
-        data: programData,
+        data: pool ? poolData : programData,
         executable: false,
         lamports: 1,
         owner: SolanaUpgradeableLoaderProgramId,

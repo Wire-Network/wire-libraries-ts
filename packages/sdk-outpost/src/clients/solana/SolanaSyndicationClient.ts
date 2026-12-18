@@ -1,4 +1,14 @@
+import type {
+  LiqDepositPricingInput,
+  LiqSwapQuoter
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+import {
+  NativeDepositRejected,
+  type NativeDepositBudgetQuote
+} from "../../quotes/index.js"
 import { SolanaSeeds as Seed, solanaProgramAddress } from "./Addresses.js"
+import { MaximumTokenAmount, MinimumPositiveAmount } from "./amounts.js"
+import { deriveLiqsolMint } from "./deriveLiqsolMint.js"
 import { BN } from "./AnchorCompat.js"
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -24,14 +34,21 @@ const DepositComputeUnitLimit = 1_000_000,
   SyndicationComputeUnitLimit = 800_000,
   DepositsEnabled = 1,
   LiquidDecimals = 9,
-  MinimumPositiveAmount = 1n,
   EphemeralStakePrefix = "ephemeral_",
   MaximumSeed = 0xffffffff,
   DepositPayRateCount = 5,
   DepositFeeScale = 1_000_000_000_000n,
-  MaximumTokenAmount = (1n << 64n) - 1n,
   MaximumFeeNumerator = (1n << 128n) - 1n,
   LiquidTokenCode = BigInt(SlugName.from("LIQSOL"))
+
+/** PayRateHistory ring in account order, before selecting an averaging window. */
+export type SolanaPayRateHistory = LiqDepositPricingInput["history"]
+
+/** Decoded producer inputs in on-chain ring order from one RPC context. */
+export interface SolanaDepositPricingSnapshot extends LiqDepositPricingInput {
+  /** Slot of both pricing accounts. */
+  slot: number
+}
 
 /** Native deposit cost in lamports; transaction fees and account rent are additional. */
 export interface SolanaDepositQuote {
@@ -41,6 +58,28 @@ export interface SolanaDepositQuote {
   fee: bigint
   /** Requested amount plus the protocol fee. */
   totalDebit: bigint
+}
+
+/** Validate the producer's native amount domain before reads or arithmetic. */
+function assertDepositAmount(amount: bigint): void {
+  if (typeof amount !== "bigint" || amount <= 0n || amount > MaximumTokenAmount)
+    throw new Error("Deposit amount must be a positive u64")
+}
+
+/** Shared producer-parity fee calculation for principal and budget quotes. */
+function quoteDepositAtRate(amount: bigint, rate: bigint): SolanaDepositQuote {
+  const numerator = rate * amount,
+    fee = (numerator + DepositFeeScale - 1n) / DepositFeeScale,
+    totalDebit = amount + fee
+  if (
+    rate < 0n ||
+    numerator > MaximumFeeNumerator ||
+    totalDebit > MaximumTokenAmount
+  )
+    throw new Error(
+      "Deposit including the protocol fee exceeds the contract limit"
+    )
+  return { amount, fee, totalDebit }
 }
 
 /** Deployed companion programs selected alongside the verified core program. */
@@ -72,15 +111,14 @@ export interface SolanaSyndicationState {
   paused: boolean
 }
 
-/** Core-owned PDA seeds shared by deposit and PostLaunch syndication. */
-
 /** Browser-safe transaction construction for the current liqsol-core contract. */
 export class SolanaSyndicationClient {
   /** Accept the verified core and explicit companion identities; no private keys or admin actions. */
   constructor(
     /** Producer-generated client for the verified core program. */
     readonly program: SolanaCoreProgram,
-    private readonly deployment: SolanaLiqsolDeployment
+    private readonly deployment: SolanaLiqsolDeployment,
+    private readonly pricing?: () => LiqSwapQuoter
   ) {}
 
   private coreAddress(seed: string, ...rest: Buffer[]): PublicKey {
@@ -94,10 +132,7 @@ export class SolanaSyndicationClient {
         this.deployment.transferHookProgramAddress
       ),
       core = this.coreAddress.bind(this),
-      liqsolMint = PublicKey.findProgramAddressSync(
-        [Buffer.from(Seed.liqsolMint)],
-        liqsolProgram
-      )[0],
+      liqsolMint = deriveLiqsolMint(liqsolProgram),
       poolAuthority = core(Seed.poolAuthority),
       bucketAuthority = core(Seed.bucketAuthority),
       userAta = getAssociatedTokenAddressSync(
@@ -220,30 +255,75 @@ export class SolanaSyndicationClient {
     }
   }
 
-  /** Quote the current contract fee using its five-entry circular pay-rate average and ceiling rounding. */
-  async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
-    if (amount <= 0n || amount > MaximumTokenAmount)
-      throw new Error("Deposit amount must be a positive u64")
-    const [config, history] = await Promise.all([
-        this.program.account.globalConfig.fetch(
-          this.coreAddress(Seed.globalConfig)
-        ),
-        this.program.account.payRateHistory.fetch(
-          this.coreAddress(Seed.payRateHistory)
+  /** Read both pricing PDAs from one bank and decode with the verified core IDL. */
+  async readDepositPricing(): Promise<SolanaDepositPricingSnapshot> {
+    const { programId, provider, coder } = this.program,
+      {
+        context,
+        value: [configInfo, historyInfo]
+      } = await provider.connection.getMultipleAccountsInfoAndContext([
+        this.coreAddress(Seed.globalConfig),
+        this.coreAddress(Seed.payRateHistory)
+      ])
+    if (!Number.isSafeInteger(context.slot) || context.slot < 0)
+      throw new Error("Invalid liqSOL pricing slot")
+    if (
+      !configInfo?.owner.equals(programId) ||
+      configInfo.executable ||
+      !historyInfo?.owner.equals(programId) ||
+      historyInfo.executable
+    )
+      throw new Error("Missing or invalid liqSOL pricing account")
+
+    const config = coder.accounts.decode<
+        Awaited<ReturnType<typeof this.program.account.globalConfig.fetch>>
+      >("globalConfig", configInfo.data),
+      history = coder.accounts.decode<
+        Awaited<ReturnType<typeof this.program.account.payRateHistory.fetch>>
+      >("payRateHistory", historyInfo.data)
+    if (
+      history.currentIndex >= history.maxEntries ||
+      history.entries.length > history.maxEntries
+    )
+      throw new Error("Invalid liqSOL pay-rate history")
+    return {
+      slot: context.slot,
+      depositFeeMultiplier: config.depositFeeMultiplier,
+      minUserDeposit: BigInt(config.minUserDeposit.toString()),
+      history: {
+        currentIndex: history.currentIndex,
+        totalEntriesAdded: BigInt(history.totalEntriesAdded.toString()),
+        maxEntries: history.maxEntries,
+        scaledRates: history.entries.map(entry =>
+          BigInt(entry.scaledRate.toString())
         )
-      ]),
-      initialized = history.totalEntriesAdded.isZero(),
+      }
+    }
+  }
+
+  /** Use producer math when available. Retained releases predate its WASM export. */
+  private async depositPricing() {
+    const quoter = this.pricing?.(),
+      snapshot = await this.readDepositPricing()
+    if (quoter) {
+      const { mintRatio } = quoter.getDepositPricing(snapshot)
+      if (mintRatio.denominator !== DepositFeeScale)
+        throw new Error("Unexpected liqSOL mint ratio scale")
+      return { snapshot, rate: mintRatio.numerator - mintRatio.denominator }
+    }
+    const { history, depositFeeMultiplier } = snapshot,
+      initialized = history.totalEntriesAdded === 0n,
       count = Math.min(
         DepositPayRateCount,
         history.maxEntries,
-        history.entries.length
+        history.scaledRates.length
       ),
       rates = Array.from({ length: count }, (_, offset) => {
         const index = initialized
           ? offset
           : (history.currentIndex - 1 - offset + history.maxEntries) %
             history.maxEntries
-        return BigInt(history.entries[index]?.scaledRate.toString() || "0")
+        return history.scaledRates[index]
       }).filter(rate => rate > 0n),
       average =
         rates.length === 0
@@ -251,18 +331,54 @@ export class SolanaSyndicationClient {
           : (rates.reduce((sum, rate) => sum + rate, 0n) +
               BigInt(rates.length) -
               1n) /
-            BigInt(rates.length),
-      numerator = average * BigInt(config.depositFeeMultiplier) * amount,
-      fee = (numerator + DepositFeeScale - 1n) / DepositFeeScale,
-      totalDebit = amount + fee
-    if (numerator > MaximumFeeNumerator || totalDebit > MaximumTokenAmount)
-      throw new Error(
-        "Deposit including the protocol fee exceeds the contract limit"
-      )
-    return { amount, fee, totalDebit }
+            BigInt(rates.length)
+    return { snapshot, rate: average * BigInt(depositFeeMultiplier) }
   }
 
-  /** Build one native deposit after rechecking its protocol fee; the caller owns signing/confirmation. */
+  /** Quote the fee with ceiling rounding. The preview requires options.quoteWasm. */
+  async quoteDeposit(amount: bigint): Promise<SolanaDepositQuote> {
+    assertDepositAmount(amount)
+    const { rate } = await this.depositPricing()
+    return quoteDepositAtRate(amount, rate)
+  }
+
+  /**
+   * Find the largest principal whose fee-inclusive debit fits this SOL budget.
+   * The preview requires options.quoteWasm.
+   * Uses one fee-state read and exact inversion, not repeated RPC/binary search.
+   * Unused budget stays in the wallet; gas, rent and mint rounding are separate.
+   */
+  async quoteDepositBudget(budget: bigint): Promise<NativeDepositBudgetQuote> {
+    return (await this.quoteDepositBudgetWithSlot(budget)).quote
+  }
+
+  /** Return the budget quote, observed slot and deposit minimum from one read. */
+  async quoteDepositBudgetWithSlot(budget: bigint) {
+    assertDepositAmount(budget)
+    const { snapshot, rate } = await this.depositPricing(),
+      amount = (budget * DepositFeeScale) / (DepositFeeScale + rate)
+    if (amount === 0n)
+      throw new NativeDepositRejected(
+        "SOL budget cannot fund a positive u64 deposit after fees"
+      )
+    assertDepositAmount(amount)
+    const { fee, totalDebit } = quoteDepositAtRate(amount, rate),
+      quote: NativeDepositBudgetQuote = {
+        budget,
+        depositAmount: amount,
+        protocolFee: fee,
+        nativeDebit: totalDebit,
+        expectedLiquidAmount: amount,
+        unspentBudget: budget - totalDebit
+      }
+    return {
+      quote,
+      slot: snapshot.slot,
+      minimumDeposit: snapshot.minUserDeposit
+    }
+  }
+
+  /** Build a native deposit after rechecking its fee. The preview requires options.quoteWasm. The caller signs and confirms. */
   async deposit(user: PublicKey, amount: bigint, seed: number) {
     const state = await this.read(user)
     if (!state.depositEnabled || state.paused)

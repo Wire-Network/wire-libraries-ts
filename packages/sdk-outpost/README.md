@@ -86,8 +86,13 @@ underwriting using platform capability evidence.
 `client.syndication`, obtained through `OutpostClient.create`, keeps external LIQ acquisition separate from Wire settlement. Syndication helper types are exported without public constructors:
 
 - Ethereum: `read(owner)`, `quoteDeposit(amount)`, `deposit(amount)`, exact-amount `approve(amount)`, and `syndicate(amount, compressedPublicKey)`. Amounts are base-unit `bigint`. Save the returned transaction hash before waiting for confirmation. Syndication requires allowance and a compressed public key matching the signer. `depositPaused` follows the liquid token; `syndicationPaused` also includes the pool pause.
-- Solana: `read(user)`, `quoteDeposit(amount)`, `deposit(user, amount, uniqueU32Seed)`, and `syndicate(user, amount)` return exact balances or unsigned transactions. The quote returns `amount`, `fee` and `totalDebit` in lamports using the current pay-rate history and fee multiplier. The protocol fee is added to the amount; transaction fees and account rent are additional. Deposit rechecks affordability, but the contract does not bind execution to a quoted fee. The caller adds a recent blockhash, signs and persists the signature before broadcasting. `read` exposes `minimumSyndication`: the current on-chain minimum, or one positive base unit for legacy Testnet, which has no dust floor. Syndication rechecks that floor, PostLaunch and configured LIQSOL mint/precision; it never creates a legacy prelaunch position.
+- Solana: `read(user)`, `quoteDeposit(amount)`, `deposit(user, amount, uniqueU32Seed)`, and `syndicate(user, amount)` return exact balances or unsigned transactions. The native pool preview requires [verified `quoteWasm` bytes](docs/swap-quotes.md#native-pool-quotes) for both deposit quotes and the deposit builder. The quote returns `amount`, `fee` and `totalDebit` in lamports using the current pay-rate history and fee multiplier. The protocol fee is added to the amount; transaction fees and account rent are additional. Deposit rechecks affordability, but the contract does not bind execution to a quoted fee. The caller adds a recent blockhash, signs and persists the signature before broadcasting. `read` exposes `minimumSyndication`: the current on-chain minimum, or one positive base unit for legacy Testnet, which has no dust floor. Syndication rechecks that floor, PostLaunch and configured LIQSOL mint/precision; it never creates a legacy prelaunch position.
 - Profiles opt into Ethereum `DepositManager`, `LiqEthToken`, `SyndicationPool` identities and Solana `liqsol.tokenProgramAddress` / `transferHookProgramAddress`. Missing identities disable this capability without changing existing profiles. Solana companion addresses are checked against the derived mint and executable accounts; the existing verifier authenticates the core program binary, not companion binaries.
+
+Both clients also expose `syndication.quoteDepositBudget(budget)` with the same
+`NativeDepositBudgetQuote` result. It fits the native debit to a budget while
+preserving ETH fee deduction and SOL fee-on-top behavior; gas/rent and execution
+readiness stay separate. See [quote helpers and the draft provider response](docs/swap-quotes.md).
 
 Source confirmation does not prove shadow LIQ is spendable on Wire. Applications must separately check the linked Wire account, relay/bond release and its `sysio.liq` balance. No administrator bootstrap, automatic approval, faucet or collateral deposit is performed by these helpers.
 
@@ -172,11 +177,16 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 ### Artifact compatibility
 
-| Deployment | Ethereum artifacts | Solana artifacts |
+| Binding suite | Ethereum artifacts | Solana artifacts |
 | --- | --- | --- |
+| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.1` | `0.6.0-preview.2` |
 | Devnet | `0.5.2` | `0.5.1` |
-| Sandbox | `0.5.0-preview.1` | `0.5.0-preview.1` |
+| Retained Sandbox profile | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
+
+The preview is a binding pair, independent of the live networks. Access its
+digests through `NativePoolArtifactManifests`. The default
+`OutpostArtifactManifests` continues to describe the Devnet pair.
 
 **Temporary compatibility:** retain Sandbox and Testnet until each deployment is
 explicitly retired or migrated. Publishing a new RC alone does not remove their
