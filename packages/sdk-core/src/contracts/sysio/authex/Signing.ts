@@ -6,6 +6,10 @@ import { KeyType } from "../../../chain/KeyType.js"
 import { Name, type NameType } from "../../../chain/Name.js"
 import { PublicKey, type PublicKeyType } from "../../../chain/PublicKey.js"
 import { Signature } from "../../../chain/Signature.js"
+import {
+  signingPayload,
+  SigningPurpose
+} from "../../../chain/SigningPurpose.js"
 import type { SignerProvider } from "../../../signing/SignerProvider.js"
 import type * as SysioContracts from "../../../types/SysioContractTypes.js"
 import {
@@ -85,14 +89,22 @@ export function assertCreateLinkPublicKeyMatchesChain(
   }
 }
 
-/** Returns the byte payload the external wallet signs for the create-link proof. */
+/**
+ * Returns the byte payload the external wallet signs for a proof message: the
+ * {@link SigningPurpose.message} text over the message's digest. The digest is
+ * keccak256 for EVM, and sha256 mapped into printable ASCII for SVM.
+ */
 export function createLinkSigningPayload(
   message: string,
   chainKind: AuthexSupportedLinkChainKind
 ): Uint8Array {
   if (chainKind === SysioAuthexChainkind.CHAIN_KIND_EVM) {
-    return ethers.utils.arrayify(
-      ethers.utils.keccak256(ethers.utils.toUtf8Bytes(message))
+    return signingPayload(
+      SigningPurpose.message,
+      ethers.utils.arrayify(
+        ethers.utils.keccak256(ethers.utils.toUtf8Bytes(message))
+      ),
+      KeyType.EM
     )
   }
 
@@ -106,7 +118,7 @@ export function createLinkSigningPayload(
       SOLANA_DIGEST_PRINTABLE_MIN + (byte % SOLANA_DIGEST_PRINTABLE_RANGE)
   })
 
-  return ethers.utils.toUtf8Bytes(ethers.utils.hexlify(mapped).slice(2))
+  return signingPayload(SigningPurpose.message, mapped, KeyType.ED)
 }
 
 /** Prepares create-link message and wallet-signing payload without signing it. */

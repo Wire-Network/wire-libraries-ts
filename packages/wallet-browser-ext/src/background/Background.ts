@@ -1,4 +1,6 @@
-import { Checksum256, PrivateKey } from "@wireio/sdk-core"
+import { match } from "ts-pattern"
+
+import { Checksum256, PrivateKey, SigningPurpose } from "@wireio/sdk-core"
 import { saveEncryptedState, loadEncryptedState, hasVault } from "../Storage.js"
 import type {
   BackgroundMessage,
@@ -61,61 +63,54 @@ async function handleMessage(
 ): Promise<BackgroundResponse> {
   lockIfExpired()
 
-  switch (message.type) {
-    case "HAS_VAULT": {
+  return match(message)
+    .returnType<Promise<BackgroundResponse>>()
+    .with({ type: "HAS_VAULT" }, async () => {
       const exists = await hasVault()
       return { success: true, data: exists }
-    }
-
-    case "IS_UNLOCKED": {
+    })
+    .with({ type: "IS_UNLOCKED" }, async () => {
       return { success: true, data: currentState !== null }
-    }
-
-    case "SETUP": {
-      const initialState = message.initialState
-      await saveEncryptedState(initialState, message.password)
+    })
+    .with({ type: "SETUP" }, async ({ initialState, password }) => {
+      await saveEncryptedState(initialState, password)
       currentState = initialState
-      currentPassword = message.password
+      currentPassword = password
       resetLockTimer()
       return { success: true }
-    }
-
-    case "UNLOCK": {
+    })
+    .with({ type: "UNLOCK" }, async ({ password }) => {
       try {
-        const state = await loadEncryptedState(message.password)
+        const state = await loadEncryptedState(password)
         currentState = state
-        currentPassword = message.password
+        currentPassword = password
         resetLockTimer()
         return { success: true, data: state }
       } catch {
         return { success: false, error: "Invalid password" }
       }
-    }
-
-    case "LOCK": {
+    })
+    .with({ type: "LOCK" }, async () => {
       lock()
       return { success: true }
-    }
-
-    case "GET_STATE": {
+    })
+    .with({ type: "GET_STATE" }, async () => {
       if (!currentState) {
         return { success: false, error: "Wallet is locked" }
       }
       resetLockTimer()
       return { success: true, data: currentState }
-    }
-
-    case "SAVE_STATE": {
+    })
+    .with({ type: "SAVE_STATE" }, async ({ state }) => {
       if (!currentPassword) {
         return { success: false, error: "Wallet is locked" }
       }
-      currentState = message.state
-      await saveEncryptedState(message.state, currentPassword)
+      currentState = state
+      await saveEncryptedState(state, currentPassword)
       resetLockTimer()
       return { success: true }
-    }
-
-    case "GET_ACCOUNTS": {
+    })
+    .with({ type: "GET_ACCOUNTS" }, async () => {
       if (!currentState) {
         return { success: false, error: "Wallet is locked" }
       }
@@ -124,14 +119,13 @@ async function handleMessage(
         name: a.name
       }))
       return { success: true, data: accounts }
-    }
-
-    case "SIGN_REQUEST": {
+    })
+    .with({ type: "SIGN_REQUEST" }, async ({ payload }) => {
       if (!currentState) {
         return { success: false, error: "Wallet is locked" }
       }
 
-      const { digest: digestHex, accountId } = message.payload
+      const { digest: digestHex, accountId } = payload
       const account = currentState.accounts.find(a => a.id === accountId)
       if (!account) {
         return { success: false, error: "Account not found" }
@@ -151,7 +145,10 @@ async function handleMessage(
       try {
         const digest = Checksum256.fromHexString(digestHex)
         const privateKey = PrivateKey.fromString(keyPair.privateKey)
-        const signature = privateKey.signDigest(digest)
+        const signature = privateKey.signDigest(
+          digest,
+          SigningPurpose.transaction
+        )
         resetLockTimer()
         return { success: true, data: signature }
       } catch (err: any) {
@@ -160,12 +157,10 @@ async function handleMessage(
           error: `Signing failed: ${err?.message ?? String(err)}`
         }
       }
-    }
-
-    default: {
+    })
+    .otherwise(async () => {
       return { success: false, error: "Unknown message type" }
-    }
-  }
+    })
 }
 
 /** Register background message and auto-lock alarm listeners. */

@@ -2,9 +2,9 @@ import "jest"
 import { createHash } from "crypto"
 import { PrivateKey } from "@wireio/sdk-core/chain/PrivateKey"
 import { PublicKey } from "@wireio/sdk-core/chain/PublicKey"
-import { Signature } from "@wireio/sdk-core/chain/Signature"
+import { Signature, SignatureParts } from "@wireio/sdk-core/chain/Signature"
+import { SigningPurpose } from "@wireio/sdk-core/chain/SigningPurpose"
 import { KeyType } from "@wireio/sdk-core/chain/KeyType"
-import { Bytes } from "@wireio/sdk-core/chain/Bytes"
 import { Checksum256 } from "@wireio/sdk-core/chain/Checksum"
 import { ABIDecoder } from "@wireio/sdk-core/serializer/Decoder"
 import { ABIEncoder } from "@wireio/sdk-core/serializer/Encoder"
@@ -25,14 +25,15 @@ const EXTERNAL_EM_PRIVATE_KEY_HEX =
   "4646464646464646464646464646464646464646464646464646464646464646"
 const EXTERNAL_EM_PUBLIC_KEY_HEX =
   "024bc2a31265153f07e70e0bab08724e6b85e217f8cd628ceb62974247bb493382"
-// Known-answer values generated with ethers EIP-191 personal signing.
+// Known-answer values generated with ethers `Wallet.signMessage`. The digest signature
+// is over the `message` signing text of EXTERNAL_EM_DIGEST_HEX.
 const EXTERNAL_EM_MESSAGE = new Uint8Array([0xde, 0xad, 0xbe, 0xef])
 const EXTERNAL_EM_MESSAGE_SIGNATURE =
   "SIG_EM_e634c2b988f47ed8fe2bfda5c5a47dbc69016c87623a0833e92a9c1e81fdb03d671324c546436acaa3d12be447248b3892477b274a85cc2c20a0a49cd2d04cad1b"
 const EXTERNAL_EM_DIGEST_HEX =
   "5f78c33274e43fa9de5659265c1d917e25c03722dcb0b8d27db8d5feaa813953"
 const EXTERNAL_EM_DIGEST_SIGNATURE =
-  "SIG_EM_04aa0eac2aceafd510b9f3c04c4afbecc499d127062d68e4c93d7ebfe44293e70c8b9c9b61b8a2c2b674313542916d191d9c444918820bfce0af0594c87165fb1c"
+  "SIG_EM_53bfc0dc8056a71b61816487878502a13212aefe4deeb353384a03a1808f4cd63af703ef8f9a65a2e52985935fdef2d12ab617bf21f09a5a641955ad27f3cbaf1b"
 const COMPATIBILITY_DIGEST = Checksum256.from(EXTERNAL_EM_DIGEST_HEX)
 const COMPATIBILITY_K1_SECRET = hexToArray(
   "0000000000000000000000000000000000000000000000000000000000000001"
@@ -59,12 +60,7 @@ const COMPATIBILITY_MNEMONIC_PUBLIC_KEY =
   "PUB_K1_7pyBBnwHmDD6tKMunrobP5mgbqWgei4GAx42c9Bof3kjSUdPTx"
 
 /** Convert SignatureParts to wire-format Uint8Array for low-level verify/recover. */
-function sigPartsToBytes(parts: {
-  r: Uint8Array
-  s: Uint8Array
-  recid: number
-  type: KeyType
-}): Uint8Array {
+function sigPartsToBytes(parts: SignatureParts): Uint8Array {
   if (parts.type === KeyType.ED) {
     const buf = new Uint8Array(64)
     buf.set(parts.r, 0)
@@ -194,10 +190,10 @@ describe("PrivateKey sign and verify", () => {
     const pvt = PrivateKey.generate(KeyType.EM)
     const pub = pvt.toPublic()
     const digest = Checksum256.hash(message)
-    const sig = pvt.signDigest(digest)
-    const recovered = sig.recoverDigest(digest)
+    const sig = pvt.signDigest(digest, SigningPurpose.message)
+    const recovered = sig.recoverDigest(digest, SigningPurpose.message)
 
-    expect(sig.verifyDigest(digest, pub)).toBe(true)
+    expect(sig.verifyDigest(digest, pub, SigningPurpose.message)).toBe(true)
     expect(recovered.data.array).toEqual(pub.data.array)
   })
 
@@ -239,15 +235,23 @@ describe("PrivateKey sign and verify", () => {
     expect(pvt.signMessage(EXTERNAL_EM_MESSAGE).toString()).toBe(
       EXTERNAL_EM_MESSAGE_SIGNATURE
     )
-    expect(pvt.signDigest(digest).toString()).toBe(EXTERNAL_EM_DIGEST_SIGNATURE)
+    expect(pvt.signDigest(digest, SigningPurpose.message).toString()).toBe(
+      EXTERNAL_EM_DIGEST_SIGNATURE
+    )
     expect(externalMessageSig.verifyMessage(EXTERNAL_EM_MESSAGE, pub)).toBe(
       true
     )
     expect(
       externalMessageSig.recoverMessage(EXTERNAL_EM_MESSAGE).equals(pub)
     ).toBe(true)
-    expect(externalDigestSig.verifyDigest(digest, pub)).toBe(true)
-    expect(externalDigestSig.recoverDigest(digest).equals(pub)).toBe(true)
+    expect(
+      externalDigestSig.verifyDigest(digest, pub, SigningPurpose.message)
+    ).toBe(true)
+    expect(
+      externalDigestSig
+        .recoverDigest(digest, SigningPurpose.message)
+        .equals(pub)
+    ).toBe(true)
   })
 
   test("EM verification fails with wrong public key", () => {
@@ -293,9 +297,11 @@ describe("PrivateKey sign and verify", () => {
       COMPATIBILITY_K1_SECRET
     )
 
-    expect(privateKey.signDigest(COMPATIBILITY_DIGEST).toString()).toBe(
-      COMPATIBILITY_K1_SIGNATURE
-    )
+    expect(
+      privateKey
+        .signDigest(COMPATIBILITY_DIGEST, SigningPurpose.message)
+        .toString()
+    ).toBe(COMPATIBILITY_K1_SIGNATURE)
   })
 
   test("R1 signatures preserve the Noble compatibility vector", () => {
@@ -304,9 +310,11 @@ describe("PrivateKey sign and verify", () => {
       COMPATIBILITY_R1_SECRET
     )
 
-    expect(privateKey.signDigest(COMPATIBILITY_DIGEST).toString()).toBe(
-      COMPATIBILITY_R1_SIGNATURE
-    )
+    expect(
+      privateKey
+        .signDigest(COMPATIBILITY_DIGEST, SigningPurpose.message)
+        .toString()
+    ).toBe(COMPATIBILITY_R1_SIGNATURE)
   })
 })
 

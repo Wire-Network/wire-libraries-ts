@@ -36,6 +36,7 @@ const {
   PrivateKey,
   Serializer,
   SignedTransaction,
+  SigningPurpose,
   SysioContracts,
   Transaction,
   contracts,
@@ -125,7 +126,7 @@ async function pushEncoded(actions) {
   const { msgBytes } = transaction.signingDigest(info.chain_id, KeyType.K1)
   const signed = SignedTransaction.from({
     ...transaction,
-    signatures: [key.signDigest(msgBytes)]
+    signatures: [key.signDigest(msgBytes, SigningPurpose.transaction)]
   })
   const result = await client.v1.chain.push_transaction(
     PackedTransaction.fromSigned(signed, CompressionType.none)
