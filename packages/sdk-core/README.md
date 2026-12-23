@@ -422,19 +422,33 @@ are `ETHEREUM` with `LIQETH` and `SOLANA` with `LIQSOL`. Verify the registered
 pair symbols, chain families and exact policy keys independently. The helper
 does no discovery, RPC or execution.
 
-- **ETH entry fixes the Wire spend.** The draft
+To spend only part of the projected release, pass an exact `input` such as
+`{ contract: "sysio.liq", quantity: "0.500000000 LIQSOL" }`. The issuer, symbol
+and precision must match the source pool. With a 0.600000000 LIQSOL credit
+and no release fee, the quote spends 0.500000000 and shows 0.100000000 LIQSOL
+as `remainder` on Wire. Omit `input` to spend the full projected net release.
+The quote rejects zero or underfunded spends.
+
+The draft [Sysio order](https://github.com/Wire-Network/wire-sysio/pull/962)
+separates custody from spend. In [Tools #235](https://github.com/Wire-Network/wire-tools-ts/pull/235),
+the first [Solana order](https://github.com/Wire-Network/wire-solana/pull/643)
+deposits 1.2 SOL, syndicates 0.6 liqSOL and spends 0.5 LIQSOL. To quote the
+Wire portion at par, use `expectedMint: 600_000_000n` with the input above.
+Price the native deposit separately.
+
+- **ETH entry protects the Wire spend.** The draft
   [Ethereum gateway](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L536-L565)
   checks only `minimumCredit` (`minCredit`) in nine-decimal gross shadow units.
   Use the higher of `minimumMint` rounded up to shadow units and the least
   gross credit that funds the quoted `input` after the release fee.
   At 5 bps, 999,999,999 gross units fund 999,500,000 net units. A 995,000,000
   floor would leave the order 4,997,500 units short.
-- This deliberately leaves little or no ETH entry tolerance. A higher deposit
-  fee that pushes credit below the floor reverts the deposit. Requote before
+- Spending the full net release leaves little or no ETH entry tolerance.
+  A deposit fee that pushes credit below the floor reverts the deposit. Requote before
   retrying. Increasing `upstreamSlippageBps` relaxes the return floor but
   cannot lower the funding requirement. At zero upstream tolerance the helper
   rejects a fractional-gwei mint because `grossCredit` rounds down.
-- `input` deducts the
+- The full gross credit incurs the
   [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
   for a single tranche. With an unchanged rate, flooring fees on separate
   tranches can reduce the total fee. Pass distinct, verified net releases for

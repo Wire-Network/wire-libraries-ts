@@ -1,4 +1,4 @@
-import { contracts, type SysioContracts } from "@wireio/sdk-core"
+import { Asset, contracts, type SysioContracts } from "@wireio/sdk-core"
 
 import {
   createSwapPool,
@@ -70,6 +70,7 @@ describe("quoteSwapOrder", () => {
     expect(quote.grossCredit).toBe(1_000_000_000n)
     expect(quote.syndicationFee).toBe(500_000n)
     expect(quote.input.quantity).toBe("0.999500000 LIQETH")
+    expect(quote.remainder.quantity).toBe("0.000000000 LIQETH")
     expect(quote.first.fee.quantity).toBe("0.005452066 WIRE")
     expect(quote.first.output.quantity).toBe("1.811903268 WIRE")
     expect(quote.first.minimumOutput.quantity).toBe("0.000000001 WIRE")
@@ -86,6 +87,174 @@ describe("quoteSwapOrder", () => {
     expect(quote.minimumMint).toBe(995_000_000_000_000_000n)
     expect(quote.minimumCredit).toBe(999_999_999n)
     expect(input).toEqual(before)
+  })
+
+  test("should charge the release on the entire credit but swap only the requested LIQ", () => {
+    const input = { contract: "sysio.liq", quantity: "0.500000000 LIQETH" },
+      quote = quoteSwapOrder({ ...options(), input })
+    expect(quote.grossCredit).toBe(1_000_000_000n)
+    expect(quote.syndicationFee).toBe(500_000n)
+    expect(quote.input).toEqual(input)
+    expect(quote.remainder).toEqual({
+      ...input,
+      quantity: "0.499500000 LIQETH"
+    })
+    expect(quote.minimumCredit).toBe(995_000_000n)
+    expect(quote.first.output.quantity).toBe("0.949523810 WIRE")
+    expect(
+      quoteSwapOrder({
+        ...options(),
+        input,
+        expectedMint: 2_000_000_000_000_000_000n
+      }).minimumReturn
+    ).toEqual(quote.minimumReturn)
+  })
+
+  test("should fund the fixed input at the first sufficient gross unit across a fee step", () => {
+    const input = { contract: "sysio.liq", quantity: "0.999499999 LIQETH" },
+      quote = quoteSwapOrder({ ...options(), input })
+    expect(quote.minimumCredit).toBe(999_999_998n)
+    expect(quote.remainder.quantity).toBe("0.000000001 LIQETH")
+    const atFloor = {
+      ...options(),
+      input,
+      expectedReceipt: quote.minimumCredit * 1_000_000_000n
+    }
+    expect(quoteSwapOrder(atFloor).remainder.quantity).toBe(
+      "0.000000000 LIQETH"
+    )
+    expect(() =>
+      quoteSwapOrder({
+        ...atFloor,
+        expectedReceipt: atFloor.expectedReceipt - 1n
+      })
+    ).toThrow(/net credit/)
+  })
+
+  test.each([
+    ["sysio.token", "0.500000000 LIQETH"],
+    ["sysio.liq", "0.500000000 LIQSOL"],
+    ["sysio.token", "0.500000000 WIRE"],
+    ["sysio.liq", "0.5000 LIQETH"],
+    ["sysio.liq", "0.000000000 LIQETH"],
+    ["sysio.liq", "-0.500000000 LIQETH"],
+    ["sysio.liq", "0.999500001 LIQETH"]
+  ])(
+    "should reject an invalid exact input from %s of %s",
+    (contract, quantity) => {
+      expect(() =>
+        quoteSwapOrder({ ...options(), input: { contract, quantity } })
+      ).toThrow(/input|invalid integer/i)
+    }
+  )
+
+  // Tools #235 (018ee1bb), wire-platform-build-system run 50101257986.
+  // Credits and net returns are from the OPP envelopes. Reconstruct [LIQ, WIRE]
+  // from the two 10/10 pools in execution order, retaining both pool fees.
+  // Model the 58,350 LIQSOL yield units in epoch 2 as one sale before 101.
+  // 46,036 WIRE units distributed over 12,100,058,350 LIQSOL units of supply.
+  test.each([
+    {
+      id: 201,
+      order: reverseOptions,
+      credit: 600_000_000n,
+      source: [10_000_000_000, 10_000_000_000],
+      destination: [10_000_000_000, 10_000_000_000],
+      bridge: "0.452380953 WIRE",
+      gross: 411_161_731n,
+      fee: "5205580",
+      net: "405956151"
+    },
+    {
+      id: 202,
+      order: reverseOptions,
+      credit: 700_000_000n,
+      source: [10_500_000_000, 9_547_619_047],
+      destination: [9_588_838_269, 10_452_380_953],
+      bridge: "0.412283549 WIRE",
+      gross: 345_676_045n,
+      fee: "5172838",
+      net: "340503207"
+    },
+    {
+      id: 101,
+      order: options,
+      credit: 597_821_473n,
+      source: [9_243_162_224, 10_864_664_502],
+      destination: [11_000_058_350, 9_135_289_462],
+      yield: {
+        account: {
+          balance: "11.000058350 LIQSOL",
+          index_checkpoint: "0",
+          owed_wire: 0
+        },
+        index: { index: "3804609", pot: 46_036, carry: "9101064850" }
+      },
+      bridge: "0.529675635 WIRE",
+      gross: 572_698_993n,
+      fee: "386349",
+      net: "572312644"
+    },
+    {
+      id: 102,
+      order: options,
+      credit: 697_458_385n,
+      source: [9_743_162_224, 10_334_988_867],
+      destination: [10_427_359_357, 9_665_006_947],
+      bridge: "0.479258222 WIRE",
+      gross: 468_001_156n,
+      fee: "334000",
+      net: "467667156"
+    }
+  ])("should match the depot legs of Tools #235 order $id", vector => {
+    const state = vector.order(),
+      { pools, syndication, desyndication } = state,
+      toEthereum = desyndication.token_code === "LIQETH"
+    pools.forEach(({ pool }, index) => {
+      const [liquid, wire] = index === 0 ? vector.source : vector.destination
+      pool.fee = 500
+      pool.pool1.quantity = Asset.fromUnits(
+        liquid,
+        Asset.from(pool.pool1.quantity).symbol
+      ).toString()
+      pool.pool2.quantity = Asset.fromUnits(wire, "9,WIRE").toString()
+    })
+    if (vector.yield) {
+      pools[1].pool.yield_leg = { contract: "sysio.liq", sym: "9,LIQSOL" }
+      pools[1].yield = vector.yield
+    }
+    syndication.synd_fee_bps = 0
+    desyndication.desynd_fee_flat = toEthereum ? 5_000_000 : 100_000
+    desyndication.min_desyndicate = toEthereum ? 100_000_000 : 50_000_000
+    desyndication.desynd_burst = "1000000000000000"
+    // Replay from recorded credit at par, without estimating the native deposit.
+    const input = {
+        contract: "sysio.liq",
+        quantity: `0.500000000 ${syndication.token_code}`
+      },
+      quote = quoteSwapOrder({
+        ...state,
+        input,
+        expectedMint: toEthereum
+          ? vector.credit
+          : vector.credit * 1_000_000_000n
+      })
+    expect(quote.input).toEqual(input)
+    expect(quote.grossCredit).toBe(vector.credit)
+    expect(BigInt(Asset.from(quote.remainder.quantity).units.toString())).toBe(
+      vector.credit - 500_000_000n
+    )
+    expect(quote.first.output.quantity).toBe(vector.bridge)
+    expect(quote.second.accruedYield.quantity).toBe(
+      vector.yield ? "0.000041850 WIRE" : "0.000000000 WIRE"
+    )
+    expect(quote.grossReturn).toBe(vector.gross)
+    expect(quote.desyndication).toEqual({ fee: vector.fee, net: vector.net })
+    // Compare against the flow's signed limits, independent of SDK suggestions.
+    expect(BigInt(quote.desyndication.fee)).toBeLessThanOrEqual(
+      toEthereum ? 5_500_000n : 1_000_000n
+    )
+    expect(BigInt(quote.desyndication.net)).toBeGreaterThanOrEqual(200_000_000n)
   })
 
   test("should cover a better fill across a fee increment without lowering the net floor", () => {
