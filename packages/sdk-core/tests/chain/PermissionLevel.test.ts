@@ -76,4 +76,17 @@ describe("PermissionLevel", () => {
       expect(perm.toString()).toBe("alice@owner")
     })
   })
+
+  describe("compare", () => {
+    it.each([
+      ["alice@owner", "alice.a@active"],
+      ["alice@active", "alice@owner"],
+      ["alice.a@active", "alice1@active"]
+    ])("orders %s before %s", (first, second) => {
+      const [a, b] = [first, second].map(value => PermissionLevel.from(value))
+      expect(PermissionLevel.compare(a, b)).toBeLessThan(0)
+      expect(PermissionLevel.compare(b, a)).toBeGreaterThan(0)
+      expect(PermissionLevel.compare(a, a)).toBe(0)
+    })
+  })
 })

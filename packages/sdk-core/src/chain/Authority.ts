@@ -73,12 +73,12 @@ export class Authority extends Struct {
   }
 
   /**
-   * Sorts the authority weights in place, should be called before including the authority in a `updateauth` action or it might be rejected.
+   * Sort the keys and accounts in place, in the ascending order the chain requires of an authority.
    */
   sort() {
-    this.keys.sort((a, b) => String(a.key).localeCompare(String(b.key)))
+    this.keys.sort((a, b) => PublicKey.compare(a.key, b.key))
     this.accounts.sort((a, b) =>
-      String(a.permission).localeCompare(String(b.permission))
+      PermissionLevel.compare(a.permission, b.permission)
     )
   }
 }

@@ -102,4 +102,16 @@ describe("Name", () => {
       ).toThrow("Invalid name")
     }
   })
+
+  describe("compare", () => {
+    it("orders names by numeric value", () => {
+      const ascending = ["a", "a.b", "a1", "ab", "b", "zzzzzzzzzzzzj"]
+      const sorted = [...ascending]
+        .reverse()
+        .map(value => Name.from(value))
+        .sort(Name.compare)
+      expect(sorted.map(String)).toEqual(ascending)
+      expect(Name.compare(sorted[0], Name.from("a"))).toBe(0)
+    })
+  })
 })
