@@ -7,6 +7,7 @@ import { KeyType } from "@wireio/sdk-core/chain/KeyType"
 import { PublicKey } from "@wireio/sdk-core/chain/PublicKey"
 import { PrivateKey } from "@wireio/sdk-core/chain/PrivateKey"
 import { Signature } from "@wireio/sdk-core/chain/Signature"
+import { SigningPurpose } from "@wireio/sdk-core/chain/SigningPurpose"
 import {
   CompressionType,
   PackedTransaction,
@@ -15,6 +16,7 @@ import {
 import { abiEncode } from "@wireio/sdk-core/serializer/Encoder"
 import { abiDecode } from "@wireio/sdk-core/serializer/Decoder"
 import { GetInfoResponse } from "@wireio/sdk-core/api/v1/Types"
+import { SigningVectors } from "../support/signing.js"
 import { createEmptyTransaction } from "../support/transactions.js"
 import { createClassicSigner } from "@wireio/sdk-core/signing/SignerProvider"
 
@@ -94,7 +96,10 @@ describe("Current Wire ED transaction signatures", () => {
       ).toBe(true)
       expect(
         signature
-          .recoverDigest(signed.signingDigest(chainId).msgDigest)
+          .recoverDigest(
+            signed.signingDigest(chainId).msgDigest,
+            SigningPurpose.transaction
+          )
           .equals(key)
       ).toBe(true)
       expect(Signature.from(signature.toString()).equals(signature)).toBe(true)
@@ -111,19 +116,29 @@ describe("Current Wire ED transaction signatures", () => {
       expect(packed.getTransaction().id.equals(signed.id)).toBe(true)
     }
   )
-  test("classic ED signing uses the same native message domain as an external wallet", async () => {
-    const { api } = client()
-    api.setSigner(
-      createClassicSigner(new PrivateKey(KeyType.ED, new Bytes(pair.secretKey)))
-    )
-    const signed = await api.buildSignedTransaction(action)
-    expect(
-      signed.signatures[0].verifyDigest(
-        signed.signingDigest(chainId).msgDigest,
-        key
-      )
-    ).toBe(true)
-  })
+  test.each(SigningVectors.map(vector => [vector.privateKey.type, vector]))(
+    "classic %s signing signs a transaction for its own purpose only",
+    async (_type, { privateKey, publicKey }) => {
+      const { api } = client()
+      api.setSigner(createClassicSigner(privateKey))
+      const signed = await api.buildSignedTransaction(action)
+      const [signature] = signed.signatures
+      const { msgDigest } = signed.signingDigest(chainId)
+
+      expect(
+        signature
+          .recoverDigest(msgDigest, SigningPurpose.transaction)
+          .toString()
+      ).toBe(publicKey)
+      expect(
+        signature.verifyDigest(
+          msgDigest,
+          privateKey.toPublic(),
+          SigningPurpose.message
+        )
+      ).toBe(false)
+    }
+  )
   test("rejects truncated, padded, mismatched and rejected signatures before packing", async () => {
     const { api, sign } = client()
     sign.mockResolvedValueOnce(new Uint8Array(65))
@@ -173,17 +188,26 @@ describe("Shared transaction codec compatibility", () => {
       const transaction = createEmptyTransaction()
       const digest = transaction.signingDigest(chainId).msgDigest
       const privateKey = PrivateKey.generate(type)
-      const signature = privateKey.signDigest(digest)
+      const signature = privateKey.signDigest(
+        digest,
+        SigningPurpose.transaction
+      )
       const edSignature = new PrivateKey(
         KeyType.ED,
         new Bytes(pair.secretKey)
-      ).signDigest(digest)
+      ).signDigest(digest, SigningPurpose.transaction)
       const signed = SignedTransaction.from({
         ...transaction,
         signatures: [edSignature, signature]
       })
       expect(signed.signingDigest(chainId).msgDigest.equals(digest)).toBe(true)
-      expect(signature.verifyDigest(digest, privateKey.toPublic())).toBe(true)
+      expect(
+        signature.verifyDigest(
+          digest,
+          privateKey.toPublic(),
+          SigningPurpose.transaction
+        )
+      ).toBe(true)
       const decoded = abiDecode({
         data: abiEncode({ object: signed }),
         type: SignedTransaction

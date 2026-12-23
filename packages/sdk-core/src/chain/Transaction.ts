@@ -21,6 +21,7 @@ import {
 } from "./Integer.js"
 import { KeyType } from "./KeyType.js"
 import { Name, NameType } from "./Name.js"
+import { signingPayload, SigningPurpose } from "./SigningPurpose.js"
 import { Struct } from "./Struct.js"
 import { TimePointSec, TimePointType } from "./Time.js"
 import {
@@ -107,9 +108,12 @@ export interface AnyTransaction extends TransactionHeaderFields {
 
 export type TransactionType = Transaction | TransactionFields
 
+/** Digest of a transaction with the bytes its signer signs. */
 export interface SigningDigest {
+  /** Digest of the transaction's signing data, the same for every key type. */
   msgDigest: Checksum256
-  msgBytes: Uint8Array // Optionally formatted based on key type
+  /** Payload to hand to a signer of the requested key type. */
+  msgBytes: Uint8Array
 }
 
 @Struct.type("transaction")
@@ -173,23 +177,19 @@ export class Transaction extends TransactionHeader {
    * Computes the signing digest and message bytes for this transaction.
    *
    * @param chainId - The chain ID to use for the signing digest.
-   * @param keyType - (Optional) The key type of the signer. If provided, the message bytes (`msgBytes`)
-   *   are formatted according to the expected format for the given key type.
-   *   - For `KeyType.EM`, the digest is prefixed with `0x` and arrayified.
-   *   - For `KeyType.ED`, the digest's hex string is encoded as UTF-8 bytes.
-   *   - If not provided, the default digest bytes are used.
-   * @returns An object containing the signing digest (`msgDigest`) and the formatted message bytes (`msgBytes`).
+   * @param keyType - (Optional) The key type of the signer, which decides the message bytes (`msgBytes`).
+   *   - For `KeyType.EM` and `KeyType.ED`, the bytes of the {@link signingText} for
+   *     {@link SigningPurpose.transaction}. An EM signer signs them as an EIP-191 message.
+   *   - For any other key type, or none, the digest bytes.
+   * @returns An object containing the signing digest (`msgDigest`) and the message bytes to sign (`msgBytes`).
    */
   signingDigest(chainId: Checksum256Type, keyType?: KeyType): SigningDigest {
-    const data = this.signingData(chainId)
-    const msgDigest = Checksum256.hash(data)
-    const msgDigestHex = msgDigest.hexString.toLowerCase()
-    const msgBytes =
-      keyType === KeyType.ED
-        ? new TextEncoder().encode(msgDigestHex)
-        : msgDigest.array
+    const msgDigest = Checksum256.hash(this.signingData(chainId))
 
-    return { msgDigest, msgBytes }
+    return {
+      msgDigest,
+      msgBytes: signingPayload(SigningPurpose.transaction, msgDigest, keyType)
+    }
   }
 
   signingData(chainId: Checksum256Type): Bytes {

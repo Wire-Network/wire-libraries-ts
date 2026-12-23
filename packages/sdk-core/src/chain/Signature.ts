@@ -10,6 +10,7 @@ import { Bytes, BytesType } from "./Bytes.js"
 import { Checksum256, Checksum256Type } from "./Checksum.js"
 import { KeyType } from "./KeyType.js"
 import { PublicKey } from "./PublicKey.js"
+import { signingPayload, SigningPurpose } from "./SigningPurpose.js"
 
 import { blsEncode, blsDecode } from "../crypto/BLSSerdes.js"
 import { recover } from "../crypto/Recover.js"
@@ -269,13 +270,21 @@ export class Signature implements ABISerializableObject {
     return this.type === otherSig.type && this.data.equals(otherSig.data)
   }
 
-  /** Recover public key from given message digest. */
-  recoverDigest(digest: Checksum256Type): PublicKey {
-    digest = Checksum256.from(digest)
+  /**
+   * Recover the public key that signed a digest for one purpose. For another
+   * digest or purpose, an EM signature recovers a different key and an ED
+   * signature throws. K1 and R1 signatures ignore the purpose.
+   *
+   * @param digest 32-byte digest that was signed.
+   * @param purpose What the digest was signed for.
+   * @returns The signer's public key.
+   */
+  recoverDigest(digest: Checksum256Type, purpose: SigningPurpose): PublicKey {
+    const payload = signingPayload(purpose, digest, this.type)
     if (this.type === KeyType.ED) {
-      return this.recoverMessage(Bytes.from(digest.hexString, "utf8"))
+      return this.recoverMessage(payload)
     }
-    return recover(this.data.array, digest.array, this.type)
+    return recover(this.data.array, payload, this.type)
   }
 
   /** Recover public key from given message using this signature's message domain. */
@@ -293,30 +302,29 @@ export class Signature implements ABISerializableObject {
       return recover(this.data.array, Bytes.from(message).array, this.type)
     }
 
-    return this.recoverDigest(Checksum256.hash(message))
+    return this.recoverDigest(Checksum256.hash(message), SigningPurpose.message)
   }
 
-  /** Verify this signature with given message digest and public key. */
-  verifyDigest(digest: Checksum256Type, publicKey: PublicKey): boolean {
-    digest = Checksum256.from(digest)
-
-    if (this.type === KeyType.EM) {
-      return verify(
-        this.toEthereumSignatureBytes(),
-        digest.array,
-        publicKey.data.array,
-        this.type
-      )
+  /**
+   * Verify that a public key signed a digest for one purpose. EM and ED
+   * signatures are checked against the {@link signingText} of the digest and
+   * purpose; other key types ignore the purpose.
+   *
+   * @param digest 32-byte digest that was signed.
+   * @param publicKey Expected signer.
+   * @param purpose What the digest was signed for.
+   * @returns `true` if the signature is valid, `false` otherwise.
+   */
+  verifyDigest(
+    digest: Checksum256Type,
+    publicKey: PublicKey,
+    purpose: SigningPurpose
+  ): boolean {
+    const payload = signingPayload(purpose, digest, this.type)
+    if (this.type === KeyType.EM || this.type === KeyType.ED) {
+      return this.verifyMessage(payload, publicKey)
     }
-
-    if (this.type === KeyType.ED)
-      return this.verifyMessage(Bytes.from(digest.hexString, "utf8"), publicKey)
-    return verify(
-      this.data.array,
-      digest.array,
-      publicKey.data.array,
-      this.type
-    )
+    return verify(this.data.array, payload, publicKey.data.array, this.type)
   }
 
   /**
@@ -365,7 +373,13 @@ export class Signature implements ABISerializableObject {
           KeyType.EM
         )
       )
-      .otherwise(() => this.verifyDigest(Checksum256.hash(message), publicKey))
+      .otherwise(() =>
+        this.verifyDigest(
+          Checksum256.hash(message),
+          publicKey,
+          SigningPurpose.message
+        )
+      )
   }
 
   /** Convert internal EM wire bytes `[vWire||r||s]` to Ethereum `[r||s||v]`. */
