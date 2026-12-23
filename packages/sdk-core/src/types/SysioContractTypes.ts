@@ -3174,6 +3174,8 @@ export interface SysioSyndEnvelopeRowType {
   outcome: SysioSyndRequestOutcome | keyof typeof SysioSyndRequestOutcome
   forfeit: number | string
   bounty_returned: number | string
+  challenger: string
+  challenge_extra: number | string
 }
 
 /** sysio.synd::evm_payout (type) */
