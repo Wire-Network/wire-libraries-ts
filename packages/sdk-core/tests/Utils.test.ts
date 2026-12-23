@@ -1,6 +1,7 @@
 import {
   arrayEquals,
   arrayToHex,
+  compareBytes,
   hexToArray,
   concatBytes,
   isInstanceOf,
@@ -26,6 +27,29 @@ const COMPATIBILITY_ETHEREUM_SIGNATURE =
   "0x4070df19dc43aa4eff59a9e7669e03260682bc99b92eb570306ab5fe1f1946dd36128a31acf71f0df1441a3961f0b456189baf55b59baa6654d178a0954383ee1b"
 
 describe("Utils", () => {
+  describe("compareBytes", () => {
+    it.each([
+      [[], []],
+      [[1, 2], [1, 2]]
+    ])("returns zero for equal arrays %p and %p", (a, b) => {
+      expect(compareBytes(Uint8Array.from(a), Uint8Array.from(b))).toBe(0)
+    })
+
+    it.each([
+      [[], [0]],
+      [[1], [1, 0]],
+      [[0x7f], [0x80]],
+      [[1, 2, 9], [1, 3]]
+    ])("orders %p before %p", (a, b) => {
+      expect(
+        compareBytes(Uint8Array.from(a), Uint8Array.from(b))
+      ).toBeLessThan(0)
+      expect(
+        compareBytes(Uint8Array.from(b), Uint8Array.from(a))
+      ).toBeGreaterThan(0)
+    })
+  })
+
   describe("arrayEquals", () => {
     it("returns true for identical arrays", () => {
       expect(arrayEquals([1, 2, 3], [1, 2, 3])).toBe(true)

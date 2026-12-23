@@ -28,6 +28,18 @@ export function arrayEquals(a: ArrayLike<number>, b: ArrayLike<number>) {
   return true
 }
 
+/**
+ * Compare two byte arrays in lexicographic order; a prefix comes before the longer array.
+ *
+ * @returns A negative number, zero or a positive number, as `Array.sort` expects.
+ */
+export function compareBytes(a: Uint8Array, b: Uint8Array): number {
+  const index = a.findIndex((byte, i) => byte !== b[i])
+  return index === -1 || index >= b.length
+    ? a.length - b.length
+    : a[index] - b[index]
+}
+
 export function arrayEquatableEquals(
   a: ABISerializableObject[],
   b: ABISerializableObject[]
