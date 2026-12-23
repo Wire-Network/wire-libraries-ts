@@ -3397,9 +3397,20 @@ export interface SysioSyndReconcileAction {
   reported: number | string
 }
 
+/** sysio.synd::refund_row (type) */
+export interface SysioSyndRefundRowType {
+  request_id: number | string
+  holder: string
+  token_code: string
+  amount: number | string
+}
+
 /** sysio.synd::refundreturn (action) */
 export interface SysioSyndRefundreturnAction {
   request_id: number | string
+  holder: string
+  token_code: string
+  amount: number | string
 }
 
 /** sysio.synd::release_receipt (type) */
@@ -3586,6 +3597,7 @@ export interface SysioSyndContract {
     ledger: SysioSyndLedgerRowType
     mismatch: SysioSyndMismatchRowType
     parked: SysioSyndParkedRowType
+    refunds: SysioSyndRefundRowType
     returns: SysioSyndReturnRowType
     syndconfig: SysioSyndSyndConfigType
     syndcounters: SysioSyndSyndCountersType
@@ -5410,6 +5422,7 @@ export const SysioContractDefinitions: {
       "ledger",
       "mismatch",
       "parked",
+      "refunds",
       "returns",
       "syndconfig",
       "syndcounters",
