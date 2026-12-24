@@ -179,6 +179,7 @@ export interface SysioBiosBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
 }
 
 /** sysio.bios::code_hash (type) */
@@ -3027,6 +3028,7 @@ export interface SysioSwapOrderRecordType {
   output: string
   grant_version: number | string
   revision: number | string
+  source_revision: number | string
   conversion_amount: number | string
   conversion_cancelled: boolean
   conversion_queued: boolean
@@ -3136,6 +3138,14 @@ export interface SysioSwapTransferAction {
   memo: string
 }
 
+/** sysio.swap::updateorder (action) */
+export interface SysioSwapUpdateorderAction {
+  holder: string
+  id: number | string
+  min_return_delta: number | string
+  min_native_delta: number | string
+}
+
 /** sysio.swap::withdraw (action) */
 export interface SysioSwapWithdrawAction {
   user: string
@@ -3172,6 +3182,7 @@ export interface SysioSwapContract {
     sync: SysioSwapSyncAction
     tickyield: SysioSwapTickyieldAction
     transfer: SysioSwapTransferAction
+    updateorder: SysioSwapUpdateorderAction
     withdraw: SysioSwapWithdrawAction
   }
   tables: {
@@ -3914,6 +3925,7 @@ export interface SysioSystemBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
 }
 
 /** sysio.system::claimnodedis (action) */
@@ -4467,6 +4479,7 @@ export interface SysioSystemSysioGlobalStateType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
   max_ram_size: number | string
   total_ram_bytes_reserved: number | string
 }
@@ -5570,6 +5583,7 @@ export const SysioContractDefinitions: {
       "sync",
       "tickyield",
       "transfer",
+      "updateorder",
       "withdraw"
     ],
     tables: [
