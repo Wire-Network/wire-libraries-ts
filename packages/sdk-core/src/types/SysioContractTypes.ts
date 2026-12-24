@@ -179,6 +179,7 @@ export interface SysioBiosBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
 }
 
 /** sysio.bios::code_hash (type) */
@@ -700,6 +701,13 @@ export enum SysioChalgDisputestatus {
   DISPUTE_STATUS_RESOLVED = 2
 }
 
+/** sysio.chalg::addcands (action) */
+export interface SysioChalgAddcandsAction {
+  chain_code: number | string
+  epoch_index: number
+  candidates: SysioChalgDisputeCandidateType[]
+}
+
 /** sysio.chalg::chkdispute (action) */
 export interface SysioChalgChkdisputeAction {
   dispute_id: number | string
@@ -766,6 +774,7 @@ export interface SysioChalgVotedisputeAction {
 /** sysio.chalg - action + table surface for the typed contract client. */
 export interface SysioChalgContract {
   actions: {
+    addcands: SysioChalgAddcandsAction
     chkdispute: SysioChalgChkdisputeAction
     opendispute: SysioChalgOpendisputeAction
     slashop: SysioChalgSlashopAction
@@ -1466,6 +1475,12 @@ export interface SysioLiqMintyieldAction {
   amount: number | string
 }
 
+/** sysio.liq::ordmove (action) */
+export interface SysioLiqOrdmoveAction {
+  holder: string
+  id: number | string
+}
+
 /** sysio.liq::pending_yield (type) */
 export interface SysioLiqPendingYieldType {
   quantity: string
@@ -1534,6 +1549,7 @@ export interface SysioLiqContract {
     creditowed: SysioLiqCreditowedAction
     mint: SysioLiqMintAction
     mintyield: SysioLiqMintyieldAction
+    ordmove: SysioLiqOrdmoveAction
     queueyield: SysioLiqQueueyieldAction
     recredit: SysioLiqRecreditAction
     regliqpool: SysioLiqRegliqpoolAction
@@ -1568,7 +1584,10 @@ export enum SysioMsgchAttestationtype {
   ATTESTATION_TYPE_NODE_OWNER_RESULT = 61001,
   ATTESTATION_TYPE_SYNDICATE_LIQ = 60963,
   ATTESTATION_TYPE_LIQ_YIELD = 60964,
-  ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965
+  ATTESTATION_TYPE_DESYNDICATE_LIQ = 60965,
+  ATTESTATION_TYPE_SWAP_ORDER_APPROVAL = 61002,
+  ATTESTATION_TYPE_SWAP_ORDER_UPDATE = 61003,
+  ATTESTATION_TYPE_AUTO_CONVERT_LIQ = 61004
 }
 
 /** sysio.msgch::ChainKind (enum, int32) */
@@ -1756,6 +1775,14 @@ export interface SysioMsgchOutpostConsensusKeyType {
   chain_code: number | string
 }
 
+/** sysio.msgch::pending_inbound_entry (type) */
+export interface SysioMsgchPendingInboundEntryType {
+  chain_code: number | string
+  epoch_index: number
+  winning_checksum: string
+  raw_data: string
+}
+
 /** sysio.msgch::queue_report_entry (type) */
 export interface SysioMsgchQueueReportEntryType {
   chain_code: number | string
@@ -1819,6 +1846,7 @@ export interface SysioMsgchContract {
     attseq: SysioMsgchAttSeqEntryType
     envelopes: SysioMsgchEnvelopeEntryType
     envlog: SysioMsgchEnvelopeLogEntryType
+    inpending: SysioMsgchPendingInboundEntryType
     messages: SysioMsgchMessageEntryType
     nodereplycur: SysioMsgchNodeReplyCursorType
     outenvelopes: SysioMsgchOutboundEnvelopeType
@@ -2760,6 +2788,16 @@ export interface SysioRoaContract {
 
 // ── sysio.swap ──
 
+/** sysio.swap::state (enum, uint8) */
+export enum SysioSwapState {
+  pending = 0,
+  exchanging = 1,
+  returning = 2,
+  cancelled = 3,
+  executed = 4,
+  proposed = 5
+}
+
 /** sysio.swap::account (type) */
 export interface SysioSwapAccountType {
   balance: string
@@ -2781,6 +2819,28 @@ export interface SysioSwapAddliquidityAction {
   to_buy: string
   max_asset1: string
   max_asset2: string
+}
+
+/** sysio.swap::allowswap (action) */
+export interface SysioSwapAllowswapAction {
+  holder: string
+  keeper: string
+}
+
+/** sysio.swap::authorder (action) */
+export interface SysioSwapAuthorderAction {
+  holder: string
+  id: number | string
+  input: string
+  min_return: string
+  max_fee: number | string
+  destination: SysioSwapOrderSettlementType
+}
+
+/** sysio.swap::cancelorder (action) */
+export interface SysioSwapCancelorderAction {
+  holder: string
+  id: number | string
 }
 
 /** sysio.swap::cancelyield (action) */
@@ -2837,6 +2897,19 @@ export interface SysioSwapCurrencyStatsType {
   last_tick: string
 }
 
+/** sysio.swap::doneorder (action) */
+export interface SysioSwapDoneorderAction {
+  holder: string
+  id: number | string
+  amount: number | string
+}
+
+/** sysio.swap::emitconv (action) */
+export interface SysioSwapEmitconvAction {
+  holder: string
+  id: number | string
+}
+
 /** sysio.swap::evodex_account (type) */
 export interface SysioSwapEvodexAccountType {
   balance: ExtendedAsset
@@ -2850,6 +2923,12 @@ export interface SysioSwapExchangeAction {
   min_expected: string
 }
 
+/** sysio.swap::execorder (action) */
+export interface SysioSwapExecorderAction {
+  holder: string
+  id: number | string
+}
+
 /** sysio.swap::extended_symbol (type) */
 export interface SysioSwapExtendedSymbolType {
   sym: string
@@ -2860,6 +2939,13 @@ export interface SysioSwapExtendedSymbolType {
 export interface SysioSwapExtendedSymbolKeyType {
   contract: string
   symbol: number | string
+}
+
+/** sysio.swap::finishorder (action) */
+export interface SysioSwapFinishorderAction {
+  holder: string
+  id: number | string
+  bridge: ExtendedAsset
 }
 
 /** sysio.swap::fund_receipt (type) */
@@ -2880,6 +2966,11 @@ export interface SysioSwapFundyieldAction {
   quantity: string
 }
 
+/** sysio.swap::holder_key (type) */
+export interface SysioSwapHolderKeyType {
+  holder: string
+}
+
 /** sysio.swap::inittoken (action) */
 export interface SysioSwapInittokenAction {
   user: string
@@ -2890,6 +2981,68 @@ export interface SysioSwapInittokenAction {
   fee_authority: string
   locked_shares: string
   yield_leg?: SysioSwapExtendedSymbolType | null
+}
+
+/** sysio.swap::keeper_grant (type) */
+export interface SysioSwapKeeperGrantType {
+  keeper: string
+  version: number | string
+}
+
+/** sysio.swap::onsrcorder (action) */
+export interface SysioSwapOnsrcorderAction {
+  holder: string
+  id: number | string
+  chain_code: number | string
+  terms_id: string
+  credited: number | string
+  token_code: number | string
+  source_key: string
+}
+
+/** sysio.swap::onsrcupdate (action) */
+export interface SysioSwapOnsrcupdateAction {
+  holder: string
+  id: number | string
+  chain_code: number | string
+  terms_id: string
+  source_key: string
+  revision: number | string
+  min_return_delta: number | string
+  min_native_delta: number | string
+  cancelled: boolean
+}
+
+/** sysio.swap::order_key (type) */
+export interface SysioSwapOrderKeyType {
+  id: number | string
+}
+
+/** sysio.swap::order_record (type) */
+export interface SysioSwapOrderRecordType {
+  input: string
+  min_return: string
+  max_fee: number | string
+  destination: SysioSwapOrderSettlementType
+  status: SysioSwapState | keyof typeof SysioSwapState
+  output: string
+  grant_version: number | string
+  revision: number | string
+  source_revision: number | string
+  conversion_amount: number | string
+  conversion_cancelled: boolean
+  conversion_queued: boolean
+  source_key: string
+}
+
+/** sysio.swap::order_settlement (type) */
+export interface SysioSwapOrderSettlementType {
+  linked_key: string
+  token_account: string
+  pool: string
+  terms_id: string
+  min_native: number | string
+  deadline: number | string
 }
 
 /** sysio.swap::pair_identity_key (type) */
@@ -2921,6 +3074,17 @@ export interface SysioSwapPriceAccumulatorType {
   price1: SysioSwapCumulativePriceType
   price2: SysioSwapCumulativePriceType
   last_update: string
+}
+
+/** sysio.swap::proposeord (action) */
+export interface SysioSwapProposeordAction {
+  holder: string
+  keeper: string
+  id: number | string
+  input: string
+  min_return: string
+  max_fee: number | string
+  destination: SysioSwapOrderSettlementType
 }
 
 /** sysio.swap::remliquidity (action) */
@@ -2974,6 +3138,14 @@ export interface SysioSwapTransferAction {
   memo: string
 }
 
+/** sysio.swap::updateorder (action) */
+export interface SysioSwapUpdateorderAction {
+  holder: string
+  id: number | string
+  min_return_delta: number | string
+  min_native_delta: number | string
+}
+
 /** sysio.swap::withdraw (action) */
 export interface SysioSwapWithdrawAction {
   user: string
@@ -2987,19 +3159,30 @@ export interface SysioSwapContract {
   actions: {
     accrueyield: SysioSwapAccrueyieldAction
     addliquidity: SysioSwapAddliquidityAction
+    allowswap: SysioSwapAllowswapAction
+    authorder: SysioSwapAuthorderAction
+    cancelorder: SysioSwapCancelorderAction
     cancelyield: SysioSwapCancelyieldAction
     changefee: SysioSwapChangefeeAction
     close: SysioSwapCloseAction
     closeext: SysioSwapCloseextAction
+    doneorder: SysioSwapDoneorderAction
+    emitconv: SysioSwapEmitconvAction
     exchange: SysioSwapExchangeAction
+    execorder: SysioSwapExecorderAction
+    finishorder: SysioSwapFinishorderAction
     fundyield: SysioSwapFundyieldAction
     inittoken: SysioSwapInittokenAction
+    onsrcorder: SysioSwapOnsrcorderAction
+    onsrcupdate: SysioSwapOnsrcupdateAction
+    proposeord: SysioSwapProposeordAction
     remliquidity: SysioSwapRemliquidityAction
     setconfig: SysioSwapSetconfigAction
     setyield: SysioSwapSetyieldAction
     sync: SysioSwapSyncAction
     tickyield: SysioSwapTickyieldAction
     transfer: SysioSwapTransferAction
+    updateorder: SysioSwapUpdateorderAction
     withdraw: SysioSwapWithdrawAction
   }
   tables: {
@@ -3010,6 +3193,8 @@ export interface SysioSwapContract {
     reservoirs: SysioSwapReservoirType
     stat: SysioSwapCurrencyStatsType
     swapconfig: SysioSwapSwapConfigType
+    swapgrants: SysioSwapKeeperGrantType
+    swaporders: SysioSwapOrderRecordType
     yieldfunds: SysioSwapFundReceiptType
     yieldpayouts: SysioSwapPayoutReceiptType
   }
@@ -3137,6 +3322,12 @@ export interface SysioSyndDesyndicateAction {
   holder: string
   quantity: string
   max_fee: number | string
+}
+
+/** sysio.synd::desyndorder (action) */
+export interface SysioSyndDesyndorderAction {
+  holder: string
+  id: number | string
 }
 
 /** sysio.synd::dropenv (action) */
@@ -3565,6 +3756,7 @@ export interface SysioSyndContract {
     crank: SysioSyndCrankAction
     desyndevm: SysioSyndDesyndevmAction
     desyndicate: SysioSyndDesyndicateAction
+    desyndorder: SysioSyndDesyndorderAction
     dropenv: SysioSyndDropenvAction
     emitdesynd: SysioSyndEmitdesyndAction
     importdone: SysioSyndImportdoneAction
@@ -3733,6 +3925,7 @@ export interface SysioSystemBlockchainParametersType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
 }
 
 /** sysio.system::claimnodedis (action) */
@@ -4115,6 +4308,11 @@ export interface SysioSystemRegproducer2Action {
   location: number
 }
 
+/** sysio.system::retireacct (action) */
+export interface SysioSystemRetireacctAction {
+  account: string
+}
+
 /** sysio.system::rmvproducer (action) */
 export interface SysioSystemRmvproducerAction {
   producer: string
@@ -4273,7 +4471,6 @@ export interface SysioSystemSysioGlobalStateType {
   max_transaction_cpu_usage: number
   min_transaction_cpu_usage: number
   max_transaction_lifetime: number
-  max_transaction_delay: number
   max_inline_action_size: number
   max_inline_action_depth: number
   max_authority_depth: number
@@ -4282,6 +4479,7 @@ export interface SysioSystemSysioGlobalStateType {
   max_kv_value_size: number
   max_kv_secondary_key_size: number
   notify_cpu_stipend: number
+  max_transaction_inline_bytes: number
   max_ram_size: number | string
   total_ram_bytes_reserved: number | string
 }
@@ -4483,6 +4681,7 @@ export interface SysioSystemContract {
     regfinkey: SysioSystemRegfinkeyAction
     regproducer: SysioSystemRegproducerAction
     regproducer2: SysioSystemRegproducer2Action
+    retireacct: SysioSystemRetireacctAction
     rmvproducer: SysioSystemRmvproducerAction
     setabi: SysioSystemSetabiAction
     setacctcpu: SysioSystemSetacctcpuAction
@@ -5043,7 +5242,13 @@ export const SysioContractDefinitions: {
   [SysioContractName.chalg]: {
     name: SysioContractName.chalg,
     account: "sysio.chalg",
-    actions: ["chkdispute", "opendispute", "slashop", "votedispute"],
+    actions: [
+      "addcands",
+      "chkdispute",
+      "opendispute",
+      "slashop",
+      "votedispute"
+    ],
     tables: ["disputes", "disputevote"],
     tableBooleans: {}
   },
@@ -5186,6 +5391,7 @@ export const SysioContractDefinitions: {
       "creditowed",
       "mint",
       "mintyield",
+      "ordmove",
       "queueyield",
       "recredit",
       "regliqpool",
@@ -5214,6 +5420,7 @@ export const SysioContractDefinitions: {
       "attseq",
       "envelopes",
       "envlog",
+      "inpending",
       "messages",
       "nodereplycur",
       "outenvelopes",
@@ -5353,19 +5560,30 @@ export const SysioContractDefinitions: {
     actions: [
       "accrueyield",
       "addliquidity",
+      "allowswap",
+      "authorder",
+      "cancelorder",
       "cancelyield",
       "changefee",
       "close",
       "closeext",
+      "doneorder",
+      "emitconv",
       "exchange",
+      "execorder",
+      "finishorder",
       "fundyield",
       "inittoken",
+      "onsrcorder",
+      "onsrcupdate",
+      "proposeord",
       "remliquidity",
       "setconfig",
       "setyield",
       "sync",
       "tickyield",
       "transfer",
+      "updateorder",
       "withdraw"
     ],
     tables: [
@@ -5376,10 +5594,20 @@ export const SysioContractDefinitions: {
       "reservoirs",
       "stat",
       "swapconfig",
+      "swapgrants",
+      "swaporders",
       "yieldfunds",
       "yieldpayouts"
     ],
-    tableBooleans: {}
+    tableBooleans: {
+      swaporders: {
+        kind: SysioBooleanDescriptorKind.struct,
+        fields: {
+          conversion_cancelled: { kind: SysioBooleanDescriptorKind.boolean },
+          conversion_queued: { kind: SysioBooleanDescriptorKind.boolean }
+        }
+      }
+    }
   },
   [SysioContractName.synd]: {
     name: SysioContractName.synd,
@@ -5390,6 +5618,7 @@ export const SysioContractDefinitions: {
       "crank",
       "desyndevm",
       "desyndicate",
+      "desyndorder",
       "dropenv",
       "emitdesynd",
       "importdone",
@@ -5464,6 +5693,7 @@ export const SysioContractDefinitions: {
       "regfinkey",
       "regproducer",
       "regproducer2",
+      "retireacct",
       "rmvproducer",
       "setabi",
       "setacctcpu",
