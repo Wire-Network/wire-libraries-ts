@@ -11,6 +11,7 @@ and CommonJS builds with TypeScript declarations.
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [System contracts](#system-contracts)
+- [Signing text](#signing-text)
 - [ED wallet signatures](#ed-wallet-signatures)
 - [Desyndication request decoding](#desyndication-request-decoding)
 - [Depot swap quotes](#depot-swap-quotes)
@@ -88,6 +89,37 @@ client's `signer`, then use `api.pushTransaction(approve)` or the action's
 `invoke` method. Preparing an action does not sign or broadcast it.
 Authorization defaults to empty and must be supplied for writes.
 
+### Signing text
+
+An EM or ED key signs a digest as an ASCII text that names WIRE and the purpose
+of the signature. A transaction signature signs these two lines, with no trailing
+newline:
+
+```text
+WIRE transaction
+<digest as 64 lowercase hex characters>
+```
+
+Every other digest, such as an AuthEx link or wallet role proof, uses
+`WIRE message` as the first line. ED keys sign the bytes of the text; EM keys sign
+it as an EIP-191 message. K1, R1 and BLS keys sign the digest itself.
+
+`signingText(purpose, digest)` returns the text. `PrivateKey.signDigest`,
+`Signature.verifyDigest` and `Signature.recoverDigest` take the same
+`SigningPurpose`, and an EM or ED signature verifies only for the purpose it was
+made for:
+
+```ts
+const signature = privateKey.signDigest(digest, SigningPurpose.message)
+
+signature.verifyDigest(digest, publicKey, SigningPurpose.message) // true
+signature.verifyDigest(digest, publicKey, SigningPurpose.transaction) // false
+```
+
+`Transaction.signingDigest(chainId, keyType).msgBytes` is the payload to hand to a
+signer of that key type. `signMessage`, `verifyMessage` and `SignerProvider`
+implementations sign or check the bytes they are given without adding this text.
+
 ### ED wallet signatures
 
 Use native-base58 `PUB_ED_<Solana address>` public keys; the decoded key must be
@@ -95,9 +127,6 @@ Use native-base58 `PUB_ED_<Solana address>` public keys; the decoded key must be
 external wallet's 64-byte detached signature through its `SignerProvider` and
 embeds that signer's public key. Wire ED signatures are always 96 bytes:
 `[public key (32) | signature (64)]`, including `SIG_ED_` text and ABI encoding.
-Transaction signing uses the lowercase digest hex as UTF-8, matching libfc.
-`PrivateKey.signDigest` and `Signature.verifyDigest` use that same ED domain;
-`signMessage` / `verifyMessage` use the supplied message bytes directly.
 
 For manual composition, use `Signature.fromRaw(detachedBytes, KeyType.ED, publicKey)`.
 `Signature.from(Crypto.sign(secret, message, KeyType.ED))` also retains the public

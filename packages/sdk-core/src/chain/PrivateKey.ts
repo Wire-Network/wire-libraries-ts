@@ -17,6 +17,7 @@ import { Checksum512 } from "./Checksum.js"
 import { KeyType } from "./KeyType.js"
 import { PublicKey } from "./PublicKey.js"
 import { Signature } from "./Signature.js"
+import { signingPayload, SigningPurpose } from "./SigningPurpose.js"
 import { getCurve } from "../crypto/Curves.js"
 import { blsEncode, blsDecode } from "../crypto/BLSSerdes.js"
 import {
@@ -204,17 +205,26 @@ export class PrivateKey {
     }
 
     // K1/R1: hash first
-    return this.signDigest(Checksum256.hash(message))
+    return this.signDigest(Checksum256.hash(message), SigningPurpose.message)
   }
 
-  /** Sign a 32-byte digest with this key's native digest-signing domain. */
-  signDigest(digest: Checksum256Type) {
-    digest = Checksum256.from(digest)
-    const message =
-      this.type === KeyType.ED
-        ? Bytes.from(digest.hexString, "utf8").array
-        : digest.array
-    return Signature.from(sign(this.data.array, message, this.type))
+  /**
+   * Sign a 32-byte digest for one purpose. EM and ED keys sign the
+   * {@link signingText} of the digest and purpose; other key types sign the
+   * digest itself.
+   *
+   * @param digest 32-byte digest to sign.
+   * @param purpose What the digest is signed for.
+   * @returns The signature.
+   */
+  signDigest(digest: Checksum256Type, purpose: SigningPurpose) {
+    return Signature.from(
+      sign(
+        this.data.array,
+        signingPayload(purpose, digest, this.type),
+        this.type
+      )
+    )
   }
 
   /**

@@ -13,6 +13,7 @@ export * from "./Struct.js"
 export * from "./TypeAlias.js"
 export * from "./Variant.js"
 
+export * from "./SigningPurpose.js"
 export * from "./PublicKey.js"
 export * from "./Signature.js"
 export * from "./PrivateKey.js"

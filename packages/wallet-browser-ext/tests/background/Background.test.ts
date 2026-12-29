@@ -1,58 +1,59 @@
+/**
+ * The background script is a service worker without a DOM.
+ *
+ * @jest-environment node
+ */
+import { Checksum256, PrivateKey, SigningPurpose } from "@wireio/sdk-core"
 import {
   KeyType,
   type BackgroundMessage,
   type BackgroundResponse,
   type ExtensionState
-} from "../../src/Types.js"
+} from "@wireio/wallet-browser-ext/Types"
 
-jest.mock("@wireio/sdk-core", () => ({
-  KeyType: {
-    K1: "K1"
-  },
-  Checksum256: {
-    fromHexString: jest.fn(() => "digest")
-  },
-  PrivateKey: {
-    fromString: jest.fn(() => ({
-      signDigest: jest.fn(() => "signature")
-    }))
-  }
-}))
-
-jest.mock("../../src/Storage.js", () => ({
+jest.mock("@wireio/wallet-browser-ext/Storage", () => ({
   hasVault: jest.fn(),
   loadEncryptedState: jest.fn(),
   saveEncryptedState: jest.fn()
 }))
 
-import { loadEncryptedState, saveEncryptedState } from "../../src/Storage.js"
-import { initBackground } from "../../src/background/Background.js"
+import {
+  loadEncryptedState,
+  saveEncryptedState
+} from "@wireio/wallet-browser-ext/Storage"
+import { initBackground } from "@wireio/wallet-browser-ext/background/Background"
 
 const SESSION_START_MS = Date.UTC(2026, 6, 10, 12)
 const EXPECTED_AUTO_LOCK_DURATION_MS = 15 * 60 * 1000
 const NEXT_OPERATION_OFFSET_MS = 1_000
 const SIGNING_ACCOUNT_ID = "account-1"
+const SIGNING_DIGEST = Checksum256.hash("01").hexString
 
-const SAMPLE_STATE: ExtensionState = {
-  keys: [
-    {
-      id: "key-1",
-      name: "signing-key",
-      type: KeyType.K1,
-      privateKey: "private-key",
-      publicKey: "public-key"
-    }
-  ],
-  endpoints: [],
-  accounts: [
-    {
-      id: SIGNING_ACCOUNT_ID,
-      name: "account",
-      endpoints: [],
-      keys: ["key-1"]
-    }
-  ]
+/** Create a wallet state whose only account signs with `privateKey`. */
+function createState(privateKey: PrivateKey): ExtensionState {
+  return {
+    keys: [
+      {
+        id: "key-1",
+        name: "signing-key",
+        type: privateKey.type,
+        privateKey: privateKey.toString(),
+        publicKey: privateKey.toPublic().toString()
+      }
+    ],
+    endpoints: [],
+    accounts: [
+      {
+        id: SIGNING_ACCOUNT_ID,
+        name: "account",
+        endpoints: [],
+        keys: ["key-1"]
+      }
+    ]
+  }
 }
+
+const SAMPLE_STATE = createState(PrivateKey.generate(KeyType.K1))
 
 type RuntimeMessageListener = (
   message: BackgroundMessage,
@@ -277,7 +278,7 @@ describe("Background auto-lock", () => {
       { type: "SAVE_STATE", state: SAMPLE_STATE },
       {
         type: "SIGN_REQUEST",
-        payload: { digest: "digest", accountId: SIGNING_ACCOUNT_ID }
+        payload: { digest: SIGNING_DIGEST, accountId: SIGNING_ACCOUNT_ID }
       }
     ]
 
@@ -327,9 +328,85 @@ describe("Background auto-lock", () => {
     await expect(
       sendMessage({
         type: "SIGN_REQUEST",
-        payload: { digest: "digest", accountId: "missing-account" }
+        payload: { digest: SIGNING_DIGEST, accountId: "missing-account" }
       })
     ).resolves.toEqual({ success: false, error: "Account not found" })
     expect(createAlarm).not.toHaveBeenCalled()
+  })
+})
+
+describe("Background signing", () => {
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    mockSaveEncryptedState.mockResolvedValue()
+    Object.defineProperty(globalThis, "chrome", {
+      value: chromeMock,
+      configurable: true,
+      writable: true
+    })
+    initBackground()
+    await sendMessage({ type: "LOCK" })
+  })
+
+  it.each([KeyType.K1, KeyType.EM, KeyType.ED])(
+    "signs a request with an %s key as a transaction digest",
+    async type => {
+      const privateKey = PrivateKey.generate(type)
+      await sendMessage({
+        type: "SETUP",
+        password: "password",
+        initialState: createState(privateKey)
+      })
+
+      await expect(
+        sendMessage({
+          type: "SIGN_REQUEST",
+          payload: { digest: SIGNING_DIGEST, accountId: SIGNING_ACCOUNT_ID }
+        })
+      ).resolves.toEqual({
+        success: true,
+        data: privateKey.signDigest(SIGNING_DIGEST, SigningPurpose.transaction)
+      })
+    }
+  )
+
+  it("reports a digest that is not 32 bytes", async () => {
+    await sendMessage({
+      type: "SETUP",
+      password: "password",
+      initialState: SAMPLE_STATE
+    })
+
+    await expect(
+      sendMessage({
+        type: "SIGN_REQUEST",
+        payload: {
+          digest: SIGNING_DIGEST.slice(2),
+          accountId: SIGNING_ACCOUNT_ID
+        }
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: expect.stringMatching(/^Signing failed: Invalid checksum hex/)
+    })
+  })
+
+  it("refuses signing and account requests while locked", async () => {
+    await expect(
+      sendMessage({
+        type: "SIGN_REQUEST",
+        payload: { digest: SIGNING_DIGEST, accountId: SIGNING_ACCOUNT_ID }
+      })
+    ).resolves.toEqual({ success: false, error: "Wallet is locked" })
+    await expect(sendMessage({ type: "GET_ACCOUNTS" })).resolves.toEqual({
+      success: false,
+      error: "Wallet is locked"
+    })
+  })
+
+  it("rejects an unknown message type", async () => {
+    await expect(
+      sendMessage({ type: "UNKNOWN" } as unknown as BackgroundMessage)
+    ).resolves.toEqual({ success: false, error: "Unknown message type" })
   })
 })

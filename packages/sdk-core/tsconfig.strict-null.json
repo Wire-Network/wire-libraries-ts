@@ -13,6 +13,7 @@
     "src/chain/PrivateKey.ts",
     "src/chain/PublicKey.ts",
     "src/chain/Signature.ts",
+    "src/chain/SigningPurpose.ts",
     "src/crypto/BLS.ts",
     "src/crypto/BLSSerdes.ts",
     "src/crypto/Curves.ts",

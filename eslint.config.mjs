@@ -173,8 +173,6 @@ const SwitchDebtFiles = [
   "packages/sdk-core/src/serializer/Decoder.ts",
   "packages/sdk-core/src/serializer/Encoder.ts",
   "packages/sdk-core/src/serializer/index.ts",
-  "packages/sdk-core/src/signing/SigningRequest.ts",
-  "packages/wallet-browser-ext/src/background/Background.ts",
   "packages/wallet-browser-ext/src/popup/App.tsx"
 ]
 const InlineIifeDebtFiles = ["packages/wallet-browser-ext/src/inject/Provider.ts"]
@@ -183,8 +181,7 @@ const NullUnionReturnDebtFiles = [
   "packages/sdk-core/src/contracts/sysio/msig/Hash.ts",
   "packages/sdk-core/src/contracts/sysio/msig/Proposal.ts",
   "packages/sdk-core/src/contracts/sysio/msig/Status.ts",
-  "packages/sdk-core/src/contracts/sysio/msig/Transaction.ts",
-  "packages/sdk-core/src/signing/SigningRequest.ts"
+  "packages/sdk-core/src/contracts/sysio/msig/Transaction.ts"
 ]
 const InlineTypeLiteralDebtFiles = [
   "packages/sdk-core/src/Utils.ts",
@@ -212,11 +209,9 @@ const InlineTypeLiteralDebtFiles = [
   "packages/sdk-core/src/serializer/Decoder.ts",
   "packages/sdk-core/src/serializer/Encoder.ts",
   "packages/sdk-core/src/serializer/Serializable.ts",
-  "packages/sdk-core/src/signing/SigningRequest.ts",
   "packages/sdk-core/src/types/SysioContractTypes.ts",
   "packages/sdk-core/tests/api/Provider.test.ts",
   "packages/sdk-core/tests/chain/Integer.test.ts",
-  "packages/sdk-core/tests/crypto/crypto.test.ts",
   "packages/shared/src/guards/class.ts",
   "packages/shared/src/guards/guard-tools.ts",
   "packages/shared/src/guards/primitive.ts",
@@ -257,7 +252,6 @@ const RuleDebt = [
       "packages/sdk-core/src/Utils.ts",
       "packages/sdk-core/tests/chain/Abi.test.ts",
       "packages/sdk-core/tests/chain/Asset.test.ts",
-      "packages/sdk-core/tests/crypto/crypto.test.ts",
       "packages/shared/src/guards/guard-tools.ts",
       "packages/shared/src/guards/types.ts",
       "packages/shared/src/logging/InternalLogger.ts",
@@ -290,8 +284,7 @@ const RuleDebt = [
     files: [
       "packages/wallet-browser-ext/tests/Storage.test.ts",
       "packages/wallet-browser-ext/tests/Types.test.ts",
-      "packages/wallet-browser-ext/tests/Validation.test.ts",
-      "packages/wallet-browser-ext/tests/background/Background.test.ts"
+      "packages/wallet-browser-ext/tests/Validation.test.ts"
     ]
   },
   {
