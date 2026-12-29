@@ -1,7 +1,7 @@
 # Reusable swap quote helpers and provider contract
 
 Use these helpers to price individual legs and two-pool trades on Wire.
-Order helpers also price draft cross-chain routes. A quote cannot reserve
+Order helpers also price indicative cross-chain routes. A quote cannot reserve
 capacity or execute a transfer.
 
 ## Implemented helpers
@@ -71,6 +71,36 @@ For a SOL budget `B`, scale `S` and fee numerator `r`, the largest affordable
 principal is `floor(B*S/(S+r))`. The extra fee is `ceil(principal*r/S)`.
 The preview uses the producer WASM for the fee ratio. Earlier suites retain
 their existing pay-rate calculation.
+
+### Native order acquisition
+
+For the verified preview pool suites, supply a fixed native budget in wei or
+lamports. Compare LIQ receipts, preferring staking on ties. A pool purchase
+has no deposit principal. Feed its conservative `expectedLiquidAmount` and
+`expectedReceipt` into Core. Keep `unspentBudget` in native units separate
+from the LIQ left on Wire. The pool fee is already reflected in the output.
+
+- `quoteEthereumAcquisition(client, budget, blockTag)` checks the gross pool
+  output against the syndication ceiling before deducting the
+  [origin allowance](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapOrigin.sol#L107-L137)
+  of one share in token units plus two atoms. The deposit uses the post-mint
+  share value. A pool fee of `null` means the view embeds the charge. Check
+  the block hash before and after the policy and pricing reads. An unavailable
+  pool view fails closed, even when execution could fall back to staking.
+- `quoteSolanaAcquisition(client, authority, budget)` needs verified quote WASM.
+  One unsigned vault-claim simulation provides the pricing slot, fee history,
+  stake reserve, supply, distribution shares, fee counters, rent and inventory.
+  [Capacity](https://github.com/Wire-Network/wire-solana/blob/620852ac/programs/liq-swap/src/conversion.rs#L100-L147)
+  is remaining mint room, bounded separately for each holder. Direct staking
+  floors the affordable principal and rounds its debit up. The pool uses
+  producer WASM. During epoch rewards only inventory can fund the purchase.
+  A missing epoch sysvar means inactive. Other missing inputs fail the read.
+  This models an empty user account and unused ephemeral stake addresses.
+  Check actual balances, stake seeds and admission before execution.
+
+These estimates use the preview pool interfaces. Matching the order gateway,
+its configured pools and deployed programs remains a release prerequisite.
+The quote does not verify a deployed order endpoint or reserve capacity.
 
 ### Native pool quotes
 
@@ -173,13 +203,12 @@ Missing, executable, non-system or imprecise accounts cannot establish headroom.
 Omit the owner for anonymous reserves only. Explicitly supplying zero lamports
 then models an empty wallet. Recheck actual headroom before settlement.
 
-The [Solana draft](https://github.com/Wire-Network/wire-solana/pull/643)
-requires a dedicated token account and authenticated payment for settlement.
-
-For SOL → ETH, supply the funded filler's net proceeds at both quoted
-sizes. The [Ethereum draft](https://github.com/Wire-Network/wire-ethereum/pull/373)
-checks a whole-gwei native floor. The helper returns the equivalent wei.
-An Ethereum pool quote alone cannot establish a fill.
+For both directions, price expected and minimum LIQ independently against
+unchanged reserves. [Solana](https://github.com/Wire-Network/wire-solana/pull/643)
+uses a dedicated token account. [Ethereum](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapSettlement.sol#L227-L265)
+sells at most the approved cap and checks a whole-gwei native floor, returned
+in wei. A smaller available balance must fund the full minimum. Later delivery
+stays with the holder. An anonymous pool price cannot establish a fill.
 
 For SOL entry, `quoteDepositBudgetWithSlot(budget)` returns the same quote plus
 the pricing slot and minimum deposit from that read. Check the slot time and

@@ -7,7 +7,7 @@ test.each(["cjs", "esm"])(
     const filename = resolve(__dirname, "quote-consumer.ts"),
       source = `
     import { NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
-    import { createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
+    import { AcquisitionRoute, quoteEthereumAcquisition, quoteSolanaAcquisition, createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
     import type { PublicKey } from "@solana/web3.js"
     declare const tokenProgram: PublicKey
     const mint: PublicKey = deriveLiqsolMint(tokenProgram)
@@ -27,6 +27,19 @@ test.each(["cjs", "esm"])(
     declare const solana: SolanaOutpostClient
     const wasm: string = SolanaQuoteWasmSpecifier
     declare const poolAuthority: PublicKey
+    quoteEthereumAcquisition(ethereum, 100n, 12).then(result => {
+      if (result.route === AcquisitionRoute.pool) {
+        const receipt: bigint = result.expectedReceipt
+        // @ts-expect-error No deposit principal on a pool purchase.
+        result.depositAmount
+      } else {
+        const principal: bigint = result.depositAmount
+      }
+    })
+    quoteSolanaAcquisition(solana, poolAuthority, 1000000n).then(({slot, quote}) => {
+      const debit: bigint = quote.nativeDebit
+      const height: number = slot
+    })
     solana.readNativePoolSaleSnapshot(poolAuthority).then(reserves => {
       const balance: bigint = reserves.postYieldLiq
       const slot: number = reserves.slot

@@ -10,21 +10,30 @@ import {
   type SimulatedTransactionAccountInfo,
   SYSVAR_RENT_PUBKEY,
   SystemProgram,
+  StakeProgram,
   TransactionMessage,
   VersionedTransaction
 } from "@solana/web3.js"
 
 import {
   type LiqSwap,
+  type LiqsolCore,
   liqSwapIdl
 } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
 
+import { decodeDepositPricing } from "./SolanaSyndicationClient.js"
+import { priceSolanaAcquisition } from "../../quotes/priceSolanaAcquisition.js"
 import { NativePoolName } from "../../deployments/index.js"
 import type { SolanaSaleSnapshot } from "../../quotes/createSolanaSalePricing.js"
 import { SolanaSeeds, solanaProgramAddress } from "./Addresses.js"
 import type { SolanaOutpostClient } from "./SolanaOutpostClient.js"
 
-const AccountStorageOverhead = 128n,
+const EpochRewards = new PublicKey(
+    "SysvarEpochRewards1111111111111111111111111"
+  ),
+  EpochActiveOffset = 80,
+  LiquidDecimals = 9,
+  AccountStorageOverhead = 128n,
   ShareDecimals = 9,
   PoolSeed = "pool",
   NativeVaultSeed = "native",
@@ -58,6 +67,37 @@ export async function readNativePoolSaleSnapshot(
   authority: PublicKey,
   recipient?: PublicKey
 ) {
+  const { snapshot } = await simulatePool(client, authority, recipient)
+  return snapshot
+}
+
+/** Compare ordinary staking with a pool purchase for a fresh account at one slot. */
+export async function quoteSolanaAcquisition(
+  client: SolanaOutpostClient,
+  authority: PublicKey,
+  budget: bigint
+) {
+  const quoter = client.nativePool,
+    { snapshot, conversion } = await simulatePool(
+      client,
+      authority,
+      undefined,
+      true
+    )
+  if (!conversion) throw new Error("Missing conversion snapshot")
+  return {
+    slot: snapshot.slot,
+    minimumDeposit: conversion.pricing.minUserDeposit,
+    quote: priceSolanaAcquisition(quoter, budget, snapshot, conversion)
+  }
+}
+
+async function simulatePool(
+  client: SolanaOutpostClient,
+  authority: PublicKey,
+  recipient?: PublicKey,
+  buying = false
+) {
   const program = new PublicKey(
       client.profile.solana.programs[NativePoolName.liqSwap].address
     ),
@@ -67,6 +107,10 @@ export async function readNativePoolSaleSnapshot(
     { syndication, provider } = client,
     core = syndication.program,
     {
+      globalConfig,
+      payRateHistory,
+      reservePool,
+      payoutState,
       liqsolMint,
       bucketAuthority,
       bucketTokenAccount,
@@ -81,16 +125,17 @@ export async function readNativePoolSaleSnapshot(
       true,
       TOKEN_2022_PROGRAM_ID
     ),
+    poolRecord = solanaProgramAddress(
+      core.programId,
+      SolanaSeeds.userRecord,
+      userAta.toBuffer()
+    ),
     claim = await core.methods
       .claimRewards()
       .accountsStrict({
         user: vault,
         userAta,
-        userRecord: solanaProgramAddress(
-          core.programId,
-          SolanaSeeds.userRecord,
-          userAta.toBuffer()
-        ),
+        userRecord: poolRecord,
         bucketUserRecord,
         distributionState,
         extraAccountMetaList,
@@ -111,6 +156,20 @@ export async function readNativePoolSaleSnapshot(
     }),
     addresses = [pool, vault, shares, userAta, SYSVAR_RENT_PUBKEY].map(String),
     poolAccountCount = addresses.length
+  if (buying)
+    addresses.push(
+      ...[
+        globalConfig,
+        payRateHistory,
+        reservePool,
+        liqsolMint,
+        bucketTokenAccount,
+        payoutState,
+        distributionState,
+        poolRecord,
+        EpochRewards
+      ].map(String)
+    )
   if (recipient) {
     // The simulated payer is debited fees and the vault is the payout source.
     if (recipient.equals(authority) || recipient.equals(vault))
@@ -171,7 +230,98 @@ export async function readNativePoolSaleSnapshot(
     postYieldLiq: balance.amount,
     shares: supply.supply
   }
-  if (!recipient) return snapshot
+  if (buying) {
+    const [
+        config,
+        history,
+        reserve,
+        token,
+        bucket,
+        payout,
+        distribution,
+        record,
+        epoch
+      ] = value.accounts.slice(poolAccountCount),
+      owned = (account: SimulatedTransactionAccountInfo, role: string) => {
+        if (!account || account.owner !== core.programId.toBase58())
+          throw new Error(`Missing or invalid Solana ${role}`)
+        return decodeAccount(account).data
+      },
+      decode = <K extends keyof IdlAccounts<LiqsolCore>>(
+        role: K,
+        account: SimulatedTransactionAccountInfo
+      ) =>
+        core.coder.accounts.decode<IdlAccounts<LiqsolCore>[K]>(
+          role,
+          owned(account, role)
+        ),
+      pricing = decodeDepositPricing(
+        core,
+        context.slot,
+        owned(config, "globalConfig"),
+        owned(history, "payRateHistory")
+      ),
+      fees = decode("payoutState", payout),
+      rewards = decode("distributionState", distribution),
+      holder = decode("userRecord", record)
+    if (!token) throw new Error("Missing liqSOL mint")
+    if (!bucket) throw new Error("Missing liqSOL fee bucket")
+    const coin = unpackMint(
+        liqsolMint,
+        decodeAccount(token),
+        TOKEN_2022_PROGRAM_ID
+      ),
+      inventory = unpackAccount(
+        bucketTokenAccount,
+        decodeAccount(bucket),
+        TOKEN_2022_PROGRAM_ID
+      )
+    if (
+      !coin.isInitialized ||
+      coin.decimals !== LiquidDecimals ||
+      !inventory.isInitialized ||
+      inventory.isFrozen ||
+      !inventory.owner.equals(bucketAuthority) ||
+      !inventory.mint.equals(liqsolMint)
+    )
+      throw new Error("Invalid liqSOL mint or fee bucket")
+    if (
+      !reserve ||
+      reserve.owner !== StakeProgram.programId.toBase58() ||
+      reserve.executable ||
+      !Number.isSafeInteger(reserve.lamports) ||
+      reserve.lamports < 0
+    )
+      throw new Error("Missing or invalid stake reserve")
+    // Bincode EpochRewards.active follows the two u64 counters, hash, u128 points and two reward counters.
+    // Core treats an absent sysvar as inactive. A malformed record is never evidence of absence.
+    const epochInfo = epoch === null ? null : decodeAccount(epoch)
+    if (
+      epochInfo &&
+      (!epochInfo.owner.equals(SysvarOwner) ||
+        epochInfo.data.length <= EpochActiveOffset ||
+        epochInfo.data[EpochActiveOffset] > 1)
+    )
+      throw new Error("Invalid epoch rewards sysvar")
+    return {
+      snapshot,
+      conversion: {
+        pricing,
+        peakSurchargeBps: settings.peakSurchargeBps,
+        epochActive: epochInfo?.data[EpochActiveOffset] === 1,
+        reserve: BigInt(reserve.lamports),
+        mintSupply: coin.supply,
+        bucket: inventory.amount,
+        feesDeposited: BigInt(fees.totalFeesDeposited.toString()),
+        feesRemaining: BigInt(fees.feesRemainingToDistribute.toString()),
+        totalShares: BigInt(rewards.totalShares.toString()),
+        index: BigInt(rewards.currentIndex.toString()),
+        poolShares: BigInt(holder.shares.toString()),
+        tracked: BigInt(holder.trackedBalance.toString())
+      }
+    }
+  }
+  if (!recipient) return { snapshot }
 
   // A missing payout account says nothing about the pool's reserves.
   const owner = value.accounts[poolAccountCount]
@@ -184,5 +334,7 @@ export async function readNativePoolSaleSnapshot(
     owner.lamports < 0
   )
     throw new Error("Invalid Solana payout recipient or balance")
-  return { ...snapshot, recipientLamports: BigInt(owner.lamports) }
+  return {
+    snapshot: { ...snapshot, recipientLamports: BigInt(owner.lamports) }
+  }
 }

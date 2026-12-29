@@ -18,3 +18,36 @@ export interface NativeDepositBudgetQuote {
   /** Budget left in the source wallet; not a later cross-chain refund. */
   unspentBudget: bigint
 }
+
+/** The deposit wins a tie on both outposts. */
+export enum AcquisitionRoute {
+  deposit = "deposit",
+  pool = "pool"
+}
+
+/** Direct staking including its separately measured protocol charge. */
+export interface DirectAcquisitionQuote extends NativeDepositBudgetQuote {
+  route: AcquisitionRoute.deposit
+}
+
+/** Native amounts and LIQ are base units. No direct deposit is made by the buyer. */
+export interface PoolAcquisitionQuote {
+  route: AcquisitionRoute.pool
+  /** Maximum native budget before overhead. */
+  budget: bigint
+  /** Consumed native input, including the pool fee. */
+  nativeDebit: bigint
+  /** Native budget returned by the pool or left in the wallet. */
+  unspentBudget: bigint
+  /** Explicit native input fee, or null when embedded in the pool price. */
+  protocolFee: bigint | null
+  /** LIQ used to size the order after the origin's rounding allowance. */
+  expectedLiquidAmount: bigint
+  /** Projected custody amount before Wire precision conversion. */
+  expectedReceipt: bigint
+}
+
+/** The selected funding route for an indicative native swap order. */
+export type NativeAcquisitionQuote =
+  | DirectAcquisitionQuote
+  | PoolAcquisitionQuote
