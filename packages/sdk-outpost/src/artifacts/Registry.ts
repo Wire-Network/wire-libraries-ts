@@ -9,7 +9,7 @@ import {
   OPP__factory
 } from "@wireio/outpost-ethereum-artifacts"
 import * as EthereumV050Preview1 from "@wireio/outpost-ethereum-artifacts-v0-5-0-preview-1"
-import * as EthereumV060Preview1 from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
+import * as EthereumV060Preview2 from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2"
 import * as EthereumV043 from "@wireio/outpost-ethereum-artifacts-v0-4-3"
 import {
   SolanaOutpostArtifactManifest,
@@ -23,11 +23,12 @@ import {
   SolanaOutpostArtifactManifest as SolanaV050Preview1ArtifactManifest,
   liqsolCoreIdl as solanaV050Preview1LiqsolCoreIdl
 } from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
-import * as SolanaV060Preview2 from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+import * as SolanaV060Preview3 from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import { match } from "ts-pattern"
 
 import {
   EthereumContractName,
+  EthereumSwapEndpoint,
   NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
@@ -38,7 +39,7 @@ type EthereumProducerBindings =
   | typeof import("@wireio/outpost-ethereum-artifacts")
   | typeof EthereumV043
   | typeof EthereumV050Preview1
-  | typeof EthereumV060Preview1
+  | typeof EthereumV060Preview2
 
 /** Generated ethers factories keyed by the contract name in a verified profile. */
 export type EthereumOutpostArtifactFactories = {
@@ -51,7 +52,7 @@ export interface SolanaOutpostArtifactIdls {
     | typeof liqsolCoreIdl
     | typeof solanaV042LiqsolCoreIdl
     | typeof solanaV050Preview1LiqsolCoreIdl
-    | typeof SolanaV060Preview2.liqsolCoreIdl
+    | typeof SolanaV060Preview3.liqsolCoreIdl
 }
 
 /** Ethereum producer bindings and manifest owned by one artifact release. */
@@ -71,7 +72,7 @@ export interface SolanaOutpostArtifactSuite {
     | typeof SolanaOutpostArtifactManifest
     | typeof SolanaV042ArtifactManifest
     | typeof SolanaV050Preview1ArtifactManifest
-    | typeof SolanaV060Preview2.SolanaOutpostArtifactManifest
+    | typeof SolanaV060Preview3.SolanaOutpostArtifactManifest
   /** Generated Anchor IDLs keyed by deployment identity. */
   readonly idls: SolanaOutpostArtifactIdls
 }
@@ -121,25 +122,25 @@ export const CurrentOutpostArtifactSuite = {
 export const NativePoolArtifactSuite = {
   ethereum: {
     capDepositFeeAtTotalShares: true,
-    manifest: EthereumV060Preview1.EthereumOutpostArtifactManifest,
+    manifest: EthereumV060Preview2.EthereumOutpostArtifactManifest,
     factories: {
       [EthereumContractName.WithdrawalQueue]:
-        EthereumV060Preview1.WithdrawalQueue__factory,
-      [EthereumContractName.BAR]: EthereumV060Preview1.BAR__factory,
+        EthereumV060Preview2.WithdrawalQueue__factory,
+      [EthereumContractName.BAR]: EthereumV060Preview2.BAR__factory,
       [EthereumContractName.DepositManager]:
-        EthereumV060Preview1.DepositManager__factory,
+        EthereumV060Preview2.DepositManager__factory,
       [EthereumContractName.LiqEthToken]:
-        EthereumV060Preview1.LiqEthToken__factory,
+        EthereumV060Preview2.LiqEthToken__factory,
       [EthereumContractName.SyndicationPool]:
-        EthereumV060Preview1.SyndicationPool__factory,
-      [EthereumContractName.OPP]: EthereumV060Preview1.OPP__factory,
+        EthereumV060Preview2.SyndicationPool__factory,
+      [EthereumContractName.OPP]: EthereumV060Preview2.OPP__factory,
       [EthereumContractName.OPPInbound]:
-        EthereumV060Preview1.OPPInbound__factory
+        EthereumV060Preview2.OPPInbound__factory
     }
   },
   solana: {
-    manifest: SolanaV060Preview2.SolanaOutpostArtifactManifest,
-    idls: { [SolanaProgramName.liqsolCore]: SolanaV060Preview2.liqsolCoreIdl }
+    manifest: SolanaV060Preview3.SolanaOutpostArtifactManifest,
+    idls: { [SolanaProgramName.liqsolCore]: SolanaV060Preview3.liqsolCoreIdl }
   }
 } satisfies OutpostArtifactSuite
 
@@ -201,40 +202,43 @@ export const RegisteredArtifactSuites: readonly OutpostArtifactSuite[] = [
   }
 ]
 
+/** Producer-only identities absent from the retained deployments. */
+export const NativeEthereumContracts = [
+  NativePoolName.LiqETHSplitParityPool,
+  ...Object.values(EthereumSwapEndpoint)
+] as const
+
+/** Contract identities checked against both the producer ABI and the deployed runtime. */
+export const EthereumContracts = [
+  ...Object.values(EthereumContractName),
+  ...NativeEthereumContracts
+] as const
+
+/** Distinguish the optional native contracts from bindings shared by every suite. */
+export function isNativeEthereumContract(
+  name: `${keyof OutpostDeploymentProfile["ethereum"]["contracts"]}`
+): name is `${(typeof NativeEthereumContracts)[number]}` {
+  return NativeEthereumContracts.some(entry => entry === name)
+}
+
 /** Return Ethereum interface mismatches for one artifact suite. */
 function ethereumInterfaceMismatches(
   profile: OutpostDeploymentProfile,
   suite: OutpostArtifactSuite
 ): OutpostArtifactInterfaceMismatch[] {
-  const pool = profile.ethereum.contracts[NativePoolName.LiqETHSplitParityPool],
-    expectedPool =
-      NativePoolArtifactSuite.ethereum.manifest.contracts[
-        NativePoolName.LiqETHSplitParityPool
-      ].abiSha256
-  if (
-    pool &&
-    (suite !== NativePoolArtifactSuite || pool.abiSha256 !== expectedPool)
-  ) {
-    return [
-      {
-        label: `Ethereum ${NativePoolName.LiqETHSplitParityPool} ABI`,
-        actual: pool.abiSha256,
-        expected:
-          suite === NativePoolArtifactSuite
-            ? expectedPool
-            : "a pool-capable suite"
-      }
-    ]
-  }
-  return Object.values(EthereumContractName).flatMap(contractName => {
-    const deployment = profile.ethereum.contracts[contractName]
+  return EthereumContracts.flatMap(name => {
+    const deployment = profile.ethereum.contracts[name]
     if (deployment == null) return []
-    const expected = suite.ethereum.manifest.contracts[contractName].abiSha256
+    const expected = isNativeEthereumContract(name)
+      ? suite === NativePoolArtifactSuite
+        ? NativePoolArtifactSuite.ethereum.manifest.contracts[name].abiSha256
+        : "a pool-capable suite"
+      : suite.ethereum.manifest.contracts[name].abiSha256
     return deployment.abiSha256 === expected
       ? []
       : [
           {
-            label: `Ethereum ${contractName} ABI`,
+            label: `Ethereum ${name} ABI`,
             actual: deployment.abiSha256,
             expected
           }

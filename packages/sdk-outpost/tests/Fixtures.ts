@@ -15,14 +15,16 @@ import {
 import {
   EthereumContractName,
   NativePoolArtifactManifests,
-  NativePoolName,
   OutpostArtifactManifests,
   type OutpostDeploymentProfile,
   SolanaProgramName,
   SolanaUpgradeableLoaderProgramId,
   parseOutpostDeploymentProfile
 } from "@wireio/sdk-outpost"
-import type { EthereumOutpostArtifactSuite } from "@wireio/sdk-outpost/artifacts/Registry"
+import {
+  isNativeEthereumContract,
+  type EthereumOutpostArtifactSuite
+} from "@wireio/sdk-outpost/artifacts/Registry"
 
 const TestHash = "a".repeat(64),
   TestWireChainId = "c".repeat(64),
@@ -61,12 +63,9 @@ export function createEthereumImplementationCode(
   artifacts: EthereumOutpostArtifactSuite["manifest"] = OutpostArtifactManifests.ethereum,
   packageName = artifacts.package.name
 ): string {
-  const artifact =
-      contractName === NativePoolName.LiqETHSplitParityPool
-        ? NativePoolArtifactManifests.ethereum.contracts[
-            NativePoolName.LiqETHSplitParityPool
-          ]
-        : artifacts.contracts[contractName],
+  const artifact = isNativeEthereumContract(contractName)
+      ? NativePoolArtifactManifests.ethereum.contracts[contractName]
+      : artifacts.contracts[contractName],
     runtimeCode = Buffer.from(
       readFileSync(
         PackageRequire.resolve(`${packageName}/${artifact.runtimeBytecodePath}`)

@@ -1,7 +1,7 @@
 import type {
   LiqDepositPricingInput,
   LiqSwapQuoter
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import {
   NativeDepositRejected,
   type NativeDepositBudgetQuote
@@ -257,7 +257,7 @@ export class SolanaSyndicationClient {
 
   /** Read both pricing PDAs from one bank and decode with the verified core IDL. */
   async readDepositPricing(): Promise<SolanaDepositPricingSnapshot> {
-    const { programId, provider, coder } = this.program,
+    const { programId, provider } = this.program,
       {
         context,
         value: [configInfo, historyInfo]
@@ -275,30 +275,14 @@ export class SolanaSyndicationClient {
     )
       throw new Error("Missing or invalid liqSOL pricing account")
 
-    const config = coder.accounts.decode<
-        Awaited<ReturnType<typeof this.program.account.globalConfig.fetch>>
-      >("globalConfig", configInfo.data),
-      history = coder.accounts.decode<
-        Awaited<ReturnType<typeof this.program.account.payRateHistory.fetch>>
-      >("payRateHistory", historyInfo.data)
-    if (
-      history.currentIndex >= history.maxEntries ||
-      history.entries.length > history.maxEntries
-    )
-      throw new Error("Invalid liqSOL pay-rate history")
-    return {
-      slot: context.slot,
-      depositFeeMultiplier: config.depositFeeMultiplier,
-      minUserDeposit: BigInt(config.minUserDeposit.toString()),
-      history: {
-        currentIndex: history.currentIndex,
-        totalEntriesAdded: BigInt(history.totalEntriesAdded.toString()),
-        maxEntries: history.maxEntries,
-        scaledRates: history.entries.map(entry =>
-          BigInt(entry.scaledRate.toString())
-        )
-      }
-    }
+    const { slot, depositFeeMultiplier, minUserDeposit, history } =
+      decodeDepositPricing(
+        this.program,
+        context.slot,
+        configInfo.data,
+        historyInfo.data
+      )
+    return { slot, depositFeeMultiplier, minUserDeposit, history }
   }
 
   /** Use producer math when available. Retained releases predate its WASM export. */
@@ -492,5 +476,40 @@ export class SolanaSyndicationClient {
         })
       ])
       .transaction()
+  }
+}
+
+/** Decode the verified deposit PDAs from a single bank or post-claim simulation. */
+export function decodeDepositPricing(
+  program: SolanaCoreProgram,
+  slot: number,
+  configData: Buffer,
+  historyData: Buffer
+) {
+  const { coder } = program
+  const config = coder.accounts.decode<
+      Awaited<ReturnType<typeof program.account.globalConfig.fetch>>
+    >("globalConfig", configData),
+    history = coder.accounts.decode<
+      Awaited<ReturnType<typeof program.account.payRateHistory.fetch>>
+    >("payRateHistory", historyData)
+  if (
+    history.currentIndex >= history.maxEntries ||
+    history.entries.length > history.maxEntries
+  )
+    throw new Error("Invalid liqSOL pay-rate history")
+  return {
+    slot,
+    depositEnabled: (config.featureFlags & DepositsEnabled) !== 0,
+    depositFeeMultiplier: config.depositFeeMultiplier,
+    minUserDeposit: BigInt(config.minUserDeposit.toString()),
+    history: {
+      currentIndex: history.currentIndex,
+      totalEntriesAdded: BigInt(history.totalEntriesAdded.toString()),
+      maxEntries: history.maxEntries,
+      scaledRates: history.entries.map(entry =>
+        BigInt(entry.scaledRate.toString())
+      )
+    }
   }
 }

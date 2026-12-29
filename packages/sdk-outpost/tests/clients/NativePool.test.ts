@@ -14,15 +14,20 @@ import {
   Keypair,
   PublicKey,
   SYSVAR_RENT_PUBKEY,
+  StakeProgram,
   SystemProgram
 } from "@solana/web3.js"
 import { getAddress, sha256, toBeHex, MaxUint256 } from "ethers"
 
-import { LiqETHSplitParityPool__factory } from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
-import { liqSwapIdl } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+import { LiqETHSplitParityPool__factory } from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2"
+import { liqSwapIdl } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import {
   createSolanaSalePricing,
+  quoteSolanaAcquisition,
+  quoteEthereumAcquisition,
+  AcquisitionRoute,
   NativePoolArtifactManifests,
+  EthereumSwapEndpoint,
   NativePoolName,
   OutpostChainFamily,
   OutpostClient,
@@ -31,6 +36,7 @@ import {
   SolanaQuoteWasmSpecifier,
   type SolanaSaleSnapshot
 } from "@wireio/sdk-outpost"
+import { OutpostArtifactRegistry } from "@wireio/sdk-outpost/artifacts/Registry"
 
 import {
   createEthereumImplementationCode,
@@ -41,8 +47,8 @@ import {
 } from "../Fixtures.js"
 import { mockDepositPricing } from "./solana/PricingFixture.js"
 
-const EthereumPackage = "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1",
-  SolanaPackage = "@wireio/outpost-solana-artifacts-v0-6-0-preview-2",
+const EthereumPackage = "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2",
+  SolanaPackage = "@wireio/outpost-solana-artifacts-v0-6-0-preview-3",
   { ethereum, solana } = NativePoolArtifactManifests,
   packageRequire = createRequire(__filename),
   readArtifact = (path: string) =>
@@ -136,6 +142,41 @@ function ethereumFixture() {
   return { profile, provider, create, call, state }
 }
 
+test.each(Object.values(EthereumSwapEndpoint))(
+  "verifies the supplied %s ABI, proxy and implementation",
+  async name => {
+    const { profile, provider, create } = ethereumFixture(),
+      deployment = {
+        address: getAddress(toBeHex(903, 20)),
+        implementationAddress: getAddress(toBeHex(904, 20)),
+        abiSha256: ethereum.contracts[name].abiSha256,
+        implementationCodeSha256: sha256(
+          createEthereumImplementationCode(name, ethereum, EthereumPackage)
+        ).slice(2)
+      }
+    profile.ethereum.contracts[name] = deployment
+    expect(
+      parseOutpostDeploymentProfile(profile).ethereum.contracts[name]
+    ).toEqual(deployment)
+    await create()
+    expect(provider.getCode).toHaveBeenCalledWith(
+      deployment.implementationAddress,
+      71
+    )
+    const invalidDigest = "0".repeat(64)
+    profile.ethereum.contracts[name] = {
+      ...deployment,
+      implementationCodeSha256: invalidDigest
+    }
+    await expect(create()).rejects.toThrow("implementation code mismatch")
+    profile.ethereum.contracts[name] = { ...deployment, abiSha256: invalidDigest }
+    await expect(create()).rejects.toThrow(/ABI|artifact/)
+    const retained = createOutpostDeploymentProfileFixture()
+    retained.ethereum.contracts[name] = deployment
+    expect(OutpostArtifactRegistry.candidates(retained)).toEqual([])
+  }
+)
+
 function solanaFixture() {
   const profile = fixture(),
     provider = createSolanaProviderFixture(profile, coreData, poolData),
@@ -161,9 +202,10 @@ const saleSnapshot = {
   expectedLiquid = 500_000_000n,
   minimumLiquid = 497_500_000n
 
-test("reads post-claim reserves in one unsigned simulation and rejects an incomplete or mismatched pool", async () => {
+/** Derive the pool from its creator independently of the simulation payer. */
+async function solanaPoolFixture() {
   const { create, profile } = solanaFixture(),
-    client = await create(),
+    client = await create(quoteWasm),
     authority = Keypair.generate().publicKey,
     program = new PublicKey(
       profile.solana.programs[NativePoolName.liqSwap].address
@@ -175,7 +217,31 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
     [vault, vaultBump] = PublicKey.findProgramAddressSync(
       [Buffer.from("native"), pool.toBuffer()],
       program
-    ),
+    )
+  return { client, authority, program, pool, bump, vault, vaultBump }
+}
+
+test("should reject a simulation payer that would change an observed balance", async () => {
+  const { client, authority, vault } = await solanaPoolFixture(),
+    payer = Keypair.generate().publicKey,
+    simulate = jest
+      .spyOn(client.provider.connection, "simulateTransaction")
+      .mockRejectedValue(new Error("Unexpected simulation"))
+  await expect(
+    quoteSolanaAcquisition(client, authority, expectedLiquid, vault)
+  ).rejects.toThrow("pool vault")
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, undefined, vault)
+  ).rejects.toThrow("pool vault")
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, payer, payer)
+  ).rejects.toThrow("simulation payer")
+  expect(simulate).not.toHaveBeenCalled()
+})
+
+test("should read post-claim reserves and price acquisition with a funded buyer when the creator lacks SOL", async () => {
+  const { client, authority, program, pool, bump, vault, vaultBump } =
+      await solanaPoolFixture(),
     { liqsolMint } = client.syndication.addresses(authority),
     coder = new BorshAccountsCoder(liqSwapIdl),
     state = await coder.encode("pool", {
@@ -253,6 +319,7 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
   })
   expect(simulate).toHaveBeenCalledTimes(1)
   const [transaction, options] = simulate.mock.calls[0]
+  expect(transaction.message.staticAccountKeys[0].equals(authority)).toBe(true)
   expect(
     transaction.signatures.every(bytes => bytes.every(byte => byte === 0))
   ).toBe(true)
@@ -324,6 +391,132 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
   await expect(read()).rejects.toThrow(
     "Invalid or missing simulated pool account"
   )
+  // The acquisition request adds post-claim conversion accounts to the same simulation.
+  const { program: core } = client.syndication,
+    decoded = async (name: string, fields: Record<string, unknown>) => {
+      const buffer = Buffer.alloc(2048),
+        definition = core.idl.accounts.find(row => row.name === name)
+      if (!definition) throw new Error(name)
+      buffer.set(definition.discriminator)
+      const contents = core.coder.accounts.decode<Record<string, unknown>>(
+        name,
+        buffer
+      )
+      return account(
+        core.programId,
+        await core.coder.accounts.encode(name, { ...contents, ...fields })
+      )
+    },
+    rewards = await decoded("distributionState", {
+      currentIndex: new BN("1000000000000")
+    }),
+    holder = await decoded("userRecord", {
+      trackedBalance: new BN("27000000000")
+    }),
+    bucketData = Buffer.from(liquid),
+    { bucketAuthority } = client.syndication.addresses(authority)
+  bucketAuthority.toBuffer().copy(bucketData, 32)
+  const config = await decoded("globalConfig", {
+      featureFlags: 1,
+      minUserDeposit: new BN(17),
+      depositFeeMultiplier: 2
+    }),
+    history = await decoded("payRateHistory", { maxEntries: 10, entries: [] }),
+    conversion = [
+      config,
+      history,
+      account(StakeProgram.programId, Buffer.alloc(0)),
+      account(TOKEN_2022_PROGRAM_ID, shares),
+      account(TOKEN_2022_PROGRAM_ID, bucketData),
+      await decoded("payoutState", {}),
+      rewards,
+      holder,
+      null
+    ],
+    buyer = Keypair.generate().publicKey,
+    simulateWithBuyer = (result: SimulatedTransactionResponse["accounts"]) =>
+      simulate.mockImplementationOnce(async (transaction, options) => {
+        expect(options?.accounts?.addresses.slice(0, 2)).toEqual([
+          pool.toBase58(),
+          vault.toBase58()
+        ])
+        return {
+          context,
+          value: transaction.message.staticAccountKeys[0].equals(buyer)
+            ? { ...value, accounts: result }
+            : { ...value, err: "InsufficientFundsForFee", accounts: null }
+        }
+      }),
+    acquire = (inputs = conversion, amount = 500_000_000n) => {
+      simulateWithBuyer([...accounts, ...inputs])
+      return quoteSolanaAcquisition(client, authority, amount, buyer)
+    }
+  // Only the buyer can cover the fee. The creator still identifies the pool.
+  simulateWithBuyer(accounts)
+  await expect(read()).rejects.toThrow("InsufficientFundsForFee")
+  simulateWithBuyer([...accounts, ...conversion])
+  await expect(
+    quoteSolanaAcquisition(client, authority, expectedLiquid, authority)
+  ).rejects.toThrow("InsufficientFundsForFee")
+  simulateWithBuyer(accounts)
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, undefined, buyer)
+  ).resolves.toEqual(snapshot)
+  simulateWithBuyer([...accounts, owner])
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, authority, buyer)
+  ).resolves.toEqual({ ...snapshot, recipientLamports: 42n })
+  const openPool = accounts[0]
+  accounts[0] = account(
+    program,
+    await coder.encode("pool", {
+      ...coder.decode<Record<string, unknown>>("pool", state),
+      closed: true
+    })
+  )
+  await expect(acquire()).resolves.toMatchObject({
+    slot: 123,
+    minimumDeposit: 17n,
+    quote: {
+      route: AcquisitionRoute.deposit,
+      protocolFee: 0n,
+      nativeDebit: 500_000_000n
+    }
+  })
+  const active = Buffer.alloc(81)
+  active[80] = 1
+  const paused = [
+    ...conversion.slice(0, -1),
+    account(
+      new PublicKey("Sysvar1111111111111111111111111111111111111"),
+      active
+    )
+  ]
+  await expect(acquire(paused)).rejects.toThrow("No eligible SOL")
+  accounts[0] = openPool
+  const best = await acquire()
+  expect(best.quote.route).toBe(AcquisitionRoute.pool)
+  expect(best.quote.protocolFee).toBe(1_500_000n)
+  expect(best.quote.expectedLiquidAmount).toBeGreaterThan(500_000_000n)
+  const { quote: purchase } = await acquire(paused)
+  expect(purchase.route).toBe(AcquisitionRoute.pool)
+  expect(purchase.expectedReceipt).toBeGreaterThan(0n)
+  expect(purchase.nativeDebit + purchase.unspentBudget).toBe(purchase.budget)
+  await expect(acquire(paused, 1n)).rejects.toThrow("No eligible SOL")
+  for (const [index, role] of [
+    "globalConfig",
+    "payRateHistory",
+    "stake reserve",
+    "liqSOL mint",
+    "fee bucket",
+    "payoutState",
+    "distributionState",
+    "userRecord"
+  ].entries()) {
+    const missing = [...conversion]
+    missing[index] = null
+    await expect(acquire(missing)).rejects.toThrow(role)
+  }
   accounts[1].lamports = Number.MAX_SAFE_INTEGER + 1
   await expect(read()).rejects.toThrow("Invalid native pool")
   accounts[1].lamports = Number(saleSnapshot.nativeVaultLamports)
@@ -628,5 +821,106 @@ test("quotes against a new observation rather than a prior balance or rate", asy
   pricing.mockRejectedValueOnce(new Error("Solana read failed"))
   await expect(client.syndication.quoteDepositBudget(100n)).rejects.toThrow(
     "Solana read failed"
+  )
+})
+
+test("pins the sale and its readiness checks when the head advances", async () => {
+  const { create, call, provider } = ethereumFixture(),
+    pool = (await create()).nativePool
+  jest.mocked(provider.getBlockNumber).mockResolvedValue(72)
+  call.mockClear()
+  await expect(pool.quoteLiqToNative(90n, 71)).resolves.toMatchObject({
+    blockNumber: 71,
+    output: 82n
+  })
+  expect(call).toHaveBeenCalled()
+  expect(call.mock.calls.every(([tx]) => tx.blockTag === 71)).toBe(true)
+  await expect(pool.quoteNativeToLiq(100n, -1)).rejects.toThrow(RangeError)
+  await expect(pool.quoteLiqToNative(90n, 1.5)).rejects.toThrow(RangeError)
+})
+
+test("compares ETH receipts after the transfer allowance at one height", async () => {
+  const { create, call, profile } = ethereumFixture(),
+    client = await create(),
+    { token, depositManager, pool } = client.syndication,
+    views = LiqETHSplitParityPool__factory.createInterface(),
+    liquid = profile.ethereum.contracts.LiqEthToken.address
+  let output = 104n,
+    maximum = 200n,
+    minimum = 100n
+  call.mockImplementation(async ({ data }) => {
+    const values = new Map<
+      string,
+      readonly (bigint | boolean | string | readonly bigint[])[]
+    >([
+      ["minDeposit", [minimum]],
+      ["maxSyndicationPerTransfer", [maximum]],
+      ["shareToToken", [2n]],
+      ["token", [liquid]],
+      ["liqEth", [liquid]],
+      ["liqETH", [liquid]],
+      ["totalSupply", [0n]],
+      ["paused", [false]],
+      ["depositManager", [profile.ethereum.contracts.DepositManager.address]],
+      ["withdrawalQueue", [profile.ethereum.contracts.WithdrawalQueue.address]],
+      ["quoteBuyExactIn", [output, [91n, 0n, 0n]]]
+    ])
+    for (const abi of [
+      token.interface,
+      depositManager.interface,
+      pool.interface,
+      views
+    ]) {
+      const method = abi.parseTransaction({ data })
+      if (method)
+        return abi.encodeFunctionResult(
+          method.fragment,
+          values.get(method.name)
+        )
+    }
+    throw new Error("Missing view")
+  })
+  const read = () => quoteEthereumAcquisition(client, 100n, 71)
+  await expect(read()).resolves.toMatchObject({
+    route: AcquisitionRoute.deposit,
+    expectedReceipt: 100n
+  })
+  output++
+  await expect(read()).resolves.toMatchObject({
+    route: AcquisitionRoute.pool,
+    expectedReceipt: 101n,
+    protocolFee: null,
+    nativeDebit: 91n,
+    unspentBudget: 9n
+  })
+  maximum = 104n
+  await expect(read()).resolves.toMatchObject({
+    route: AcquisitionRoute.deposit
+  })
+  minimum = 101n
+  await expect(read()).rejects.toThrow("No eligible ETH")
+  output = 4n
+  await expect(read()).rejects.toThrow("No eligible ETH")
+  output = 105n
+  maximum = 200n
+  call.mockClear()
+  await expect(
+    quoteEthereumAcquisition(client, 100n, 72)
+  ).resolves.toMatchObject({
+    route: AcquisitionRoute.pool
+  })
+  expect(call).toHaveBeenCalled()
+  expect(call.mock.calls.every(([tx]) => tx.blockTag === 72)).toBe(true)
+  const native = client.nativePool
+  jest.spyOn(client, "nativePool", "get").mockReturnValue(native)
+  jest.spyOn(native, "quoteNativeToLiq").mockResolvedValueOnce({
+    blockNumber: 71,
+    output: 105n,
+    nativeRefund: 9n,
+    nativeToStaking: 0n,
+    liqMinted: 0n
+  })
+  await expect(quoteEthereumAcquisition(client, 100n, 72)).rejects.toThrow(
+    "block changed"
   )
 })

@@ -52,7 +52,13 @@ and ES module entrypoints with TypeScript declarations.
 
 For local `wire-platform` development, the repository pnpm hook links available
 sibling artifact-package outputs automatically. Run `pnpm install --lockfile=false`
-after building those outputs; otherwise the exact registry versions remain in use.
+after building those outputs. With no sibling builds the registry pins apply.
+For linked Ethereum bindings use the same ethers version as the producer.
+Different releases can give generated clients incompatible private types.
+Check `tsconfig.cjs.json` and `tsconfig.esm.json` and run the relevant client
+tests. Verify package versions, source revisions and archive hashes separately
+in a frozen installation outside the sibling workspace. A local development
+build cannot satisfy the release identity assertions.
 
 ## Supported surfaces
 
@@ -179,10 +185,15 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 | Binding suite | Ethereum artifacts | Solana artifacts |
 | --- | --- | --- |
-| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.1` | `0.6.0-preview.2` |
+| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.2` | `0.6.0-preview.3` |
 | Devnet | `0.5.2` | `0.5.1` |
 | Retained Sandbox profile | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
+
+The native preview also checks `EthSwapOrigin` and `EthSwapSettlement` when
+supplied in the Ethereum contract profile. Each proxy must match the selected
+producer ABI and runtime. This verifies identity only. Quoting never grants
+authority, submits orders or proves destination settlement.
 
 The preview is a binding pair, independent of the live networks. Access its
 digests through `NativePoolArtifactManifests`. The default

@@ -6,6 +6,8 @@ import { match } from "ts-pattern"
 
 import {
   CurrentOutpostArtifactSuite,
+  EthereumContracts,
+  NativeEthereumContracts,
   OutpostArtifactRegistry,
   type OutpostArtifactSuite
 } from "../artifacts/Registry.js"
@@ -16,7 +18,6 @@ import {
   assertSolanaProgramSuiteCompatibility
 } from "../artifacts/SuiteCompatibility.js"
 import {
-  EthereumContractName,
   NativePoolName,
   OutpostChainFamily,
   SolanaProgramName,
@@ -24,11 +25,7 @@ import {
 } from "../deployments/index.js"
 import type { OutpostDeploymentVerificationInput } from "./Types.js"
 
-const EthereumContracts = [
-    ...Object.values(EthereumContractName),
-    NativePoolName.LiqETHSplitParityPool
-  ] as const,
-  SolanaPrograms = [
+const SolanaPrograms = [
     ...Object.values(SolanaProgramName),
     NativePoolName.liqSwap
   ] as const,
@@ -95,9 +92,9 @@ async function verifyEthereum(
     )
   }
 
-  const blockTag = profile.ethereum.contracts[
-    NativePoolName.LiqETHSplitParityPool
-  ]
+  const blockTag = NativeEthereumContracts.some(
+    name => profile.ethereum.contracts[name] != null
+  )
     ? await provider.getBlockNumber()
     : "latest"
   await Promise.all(

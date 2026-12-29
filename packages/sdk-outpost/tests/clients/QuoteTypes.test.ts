@@ -6,8 +6,8 @@ test.each(["cjs", "esm"])(
   format => {
     const filename = resolve(__dirname, "quote-consumer.ts"),
       source = `
-    import { NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
-    import { createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
+    import { EthereumContractName, EthereumNodeOwnerClient, NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
+    import { AcquisitionRoute, quoteEthereumAcquisition, quoteSolanaAcquisition, createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
     import type { PublicKey } from "@solana/web3.js"
     declare const tokenProgram: PublicKey
     const mint: PublicKey = deriveLiqsolMint(tokenProgram)
@@ -24,10 +24,31 @@ test.each(["cjs", "esm"])(
       .then(client => client.syndication.quoteDepositBudget(100n))
     common.then(quote => { const fee: bigint = quote.protocolFee; const budget: bigint = quote.budget })
     declare const ethereum: EthereumOutpostClient
+    const bar = ethereum.contract(EthereumContractName.BAR)
+    const owners = new EthereumNodeOwnerClient(bar, ethereum.provider)
+    const tracked: Promise<boolean> = owners.trackedRegistrationEnabled()
     declare const solana: SolanaOutpostClient
     const wasm: string = SolanaQuoteWasmSpecifier
     declare const poolAuthority: PublicKey
-    solana.readNativePoolSaleSnapshot(poolAuthority).then(reserves => {
+    declare const simulationFeePayer: PublicKey
+    declare const payoutOwner: PublicKey
+    quoteEthereumAcquisition(ethereum, 100n, 12).then(result => {
+      if (result.route === AcquisitionRoute.pool) {
+        const receipt: bigint = result.expectedReceipt
+        // @ts-expect-error No deposit principal on a pool purchase.
+        result.depositAmount
+      } else {
+        const principal: bigint = result.depositAmount
+      }
+    })
+    quoteSolanaAcquisition(solana, poolAuthority, 1000000n, simulationFeePayer).then(({slot, quote}) => {
+      const debit: bigint = quote.nativeDebit
+      const height: number = slot
+    })
+    const sale: Promise<SolanaSaleSnapshot> = solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner, simulationFeePayer)
+    const reservesOnly = solana.readNativePoolSaleSnapshot(poolAuthority)
+    const pricedSale: Promise<SolanaSaleSnapshot> = solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner)
+    solana.readNativePoolSaleSnapshot(poolAuthority, undefined, simulationFeePayer).then(reserves => {
       const balance: bigint = reserves.postYieldLiq
       const slot: number = reserves.slot
       // @ts-expect-error A pool read cannot establish the payout recipient's balance.

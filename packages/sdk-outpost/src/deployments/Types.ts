@@ -10,6 +10,12 @@ export enum NativePoolName {
   liqSwap = "liqSwap"
 }
 
+/** Optional Ethereum gateways introduced with coordinated swap orders. */
+export enum EthereumSwapEndpoint {
+  EthSwapOrigin = "EthSwapOrigin",
+  EthSwapSettlement = "EthSwapSettlement"
+}
+
 /** Ethereum contracts owned by the current outpost deployment. */
 export enum EthereumContractName {
   BAR = "BAR",

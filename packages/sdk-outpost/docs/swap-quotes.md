@@ -1,7 +1,7 @@
 # Reusable swap quote helpers and provider contract
 
 Use these helpers to price individual legs and two-pool trades on Wire.
-Order helpers also price draft cross-chain routes. A quote cannot reserve
+Order helpers also price indicative cross-chain routes. A quote cannot reserve
 capacity or execute a transfer.
 
 ## Implemented helpers
@@ -59,7 +59,7 @@ All fields are `bigint` in the relevant native/LIQ base units:
 
 ETH verifies the manager's token at the pricing block. Pass `{ syndicate: true }`
 to check the custody pool at that block too. First mints pay no fee. For later
-mints the verified 0.5.2 and 0.6.0-preview.1 managers cap `procFee` at
+mints the verified 0.5.2 and 0.6.0-preview.2 managers cap `procFee` at
 `totalShares()` in wei. The 0.4.3 and 0.5.0-preview.1 managers charge the full fee.
 A budget that leaves no positive principal throws `NativeDepositRejected`.
 
@@ -72,10 +72,42 @@ principal is `floor(B*S/(S+r))`. The extra fee is `ceil(principal*r/S)`.
 The preview uses the producer WASM for the fee ratio. Earlier suites retain
 their existing pay-rate calculation.
 
+### Native order acquisition
+
+For the verified preview pool suites, supply a fixed native budget in wei or
+lamports. Compare LIQ receipts, preferring staking on ties. A pool purchase
+has no deposit principal. Feed its conservative `expectedLiquidAmount` and
+`expectedReceipt` into Core. Keep `unspentBudget` in native units separate
+from the LIQ left on Wire. The pool fee is already reflected in the output.
+
+- `quoteEthereumAcquisition(client, budget, blockTag)` checks the gross pool
+  output against the syndication ceiling before deducting the
+  [origin allowance](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapOrigin.sol#L107-L137)
+  of one share in token units plus two atoms. The deposit uses the post-mint
+  share value. A pool fee of `null` means the view embeds the charge. Check
+  the block hash before and after the policy and pricing reads. An unavailable
+  pool view fails closed, even when execution could fall back to staking.
+- `quoteSolanaAcquisition(client, authority, budget, simulationFeePayer)` needs
+  verified quote WASM. The authority identifies the pool. Supply the buyer's
+  public key or another account that can cover the simulated fee.
+  One unsigned vault-claim simulation provides the pricing slot, fee history,
+  stake reserve, supply, distribution shares, fee counters, rent and inventory.
+  [Capacity](https://github.com/Wire-Network/wire-solana/blob/620852ac/programs/liq-swap/src/conversion.rs#L100-L147)
+  is remaining mint room, bounded separately for each holder. Direct staking
+  floors the affordable principal and rounds its debit up. The pool uses
+  producer WASM. During epoch rewards only inventory can fund the purchase.
+  A missing epoch sysvar means inactive. Other missing inputs fail the read.
+  This models an empty user account and unused ephemeral stake addresses.
+  Check actual balances, stake seeds and admission before execution.
+
+These estimates use the preview pool interfaces. Matching the order gateway,
+its configured pools and deployed programs remains a release prerequisite.
+The quote does not verify a deployed order endpoint or reserve capacity.
+
 ### Native pool quotes
 
-The [Ethereum](https://www.npmjs.com/package/@wireio/outpost-ethereum-artifacts/v/0.6.0-preview.1)
-and [Solana](https://www.npmjs.com/package/@wireio/outpost-solana-artifacts/v/0.6.0-preview.2)
+The [Ethereum](https://www.npmjs.com/package/@wireio/outpost-ethereum-artifacts/v/0.6.0-preview.2)
+and [Solana](https://www.npmjs.com/package/@wireio/outpost-solana-artifacts/v/0.6.0-preview.3)
 previews add optional pool clients to `OutpostClient.create`. Supply
 a trusted profile for the deployed build. Matching IDLs alone cannot verify
 `liqsol_core`. If the executable differs, use the deployment's artifact
@@ -86,7 +118,10 @@ other capabilities on a verified deployment.
 **Ethereum** — Supply the usual proxy, implementation and digest fields in
 `ethereum.contracts.LiqETHSplitParityPool`. The V4 token, manager and withdrawal
 queue must match the pool. Both methods read the contract view, linked
-addresses and pause flags at the returned block height.
+addresses and pause flags at the returned block height. Pass a numeric height
+as the second argument to either method to share a pricing block across reads.
+Omit it for a standalone quote at the observed head. For a combined quote,
+verify the hash at that height before and after pricing.
 
 ```ts
 const buy = await ethereum.nativePool.quoteNativeToLiq(budgetWei)
@@ -155,7 +190,11 @@ const order = quoteSwapOrder({
   slippageBps: 100
 })
 const priceSale = await createSolanaSalePricing(quoteWasm)
-const snapshot = await solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner)
+const snapshot = await solana.readNativePoolSaleSnapshot(
+  poolAuthority,
+  payoutOwner,
+  simulationFeePayer
+)
 const sale = priceSale(snapshot, order.expectedDelivery, order.minimumDelivery)
 const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 ```
@@ -163,23 +202,25 @@ const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 For ETH → SOL, pass the trusted pool creator's public key to
 `readNativePoolSaleSnapshot`. The verified client derives custody addresses
 and simulates the vault's `claim_rewards` with signature verification off.
-The creator is the simulated fee payer, so its account must cover a simulation
-fee. Nothing is signed, broadcast or charged. A single RPC response supplies
-the pool state, vault, LP mint, post-claim liqSOL account and Rent sysvar.
+Pass a funded public key as the third argument. Omitting it uses the creator
+as payer. The vault cannot pay the fee. Both acquisition and sale simulations
+check payer funding. Nothing is signed, broadcast or charged.
+
+A single RPC response supplies the pool state, vault, LP mint, post-claim
+liqSOL account and Rent sysvar.
 If simulation fails, omit the leg. Never substitute an unsettled balance.
 Both sale sizes use the same reserves. Pass an existing payout owner to read
 its balance in the simulation. The simulated fee payer and vault are excluded.
 Missing, executable, non-system or imprecise accounts cannot establish headroom.
-Omit the owner for anonymous reserves only. Explicitly supplying zero lamports
-then models an empty wallet. Recheck actual headroom before settlement.
+For reserves alone, pass `undefined` as the second argument. Explicitly supplying
+zero lamports then models an empty wallet. Recheck headroom before settlement.
 
-The [Solana draft](https://github.com/Wire-Network/wire-solana/pull/643)
-requires a dedicated token account and authenticated payment for settlement.
-
-For SOL → ETH, supply the funded filler's net proceeds at both quoted
-sizes. The [Ethereum draft](https://github.com/Wire-Network/wire-ethereum/pull/373)
-checks a whole-gwei native floor. The helper returns the equivalent wei.
-An Ethereum pool quote alone cannot establish a fill.
+For both directions, price expected and minimum LIQ independently against
+unchanged reserves. [Solana](https://github.com/Wire-Network/wire-solana/pull/643)
+uses a dedicated token account. [Ethereum](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapSettlement.sol#L227-L265)
+sells at most the approved cap and checks a whole-gwei native floor, returned
+in wei. A smaller available balance must fund the full minimum. Later delivery
+stays with the holder. An anonymous pool price cannot establish a fill.
 
 For SOL entry, `quoteDepositBudgetWithSlot(budget)` returns the same quote plus
 the pricing slot and minimum deposit from that read. Check the slot time and

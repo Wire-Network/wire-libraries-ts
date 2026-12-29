@@ -70,7 +70,7 @@ describe("Ethereum syndication", () => {
     { version: "0.4.3", capped: false },
     { version: "0.5.0-preview.1", capped: false },
     { version: "0.5.2", capped: true },
-    { version: "0.6.0-preview.1", capped: true }
+    { version: "0.6.0-preview.2", capped: true }
   ])(
     "reads the $version deposit fee at the supply block using generated contracts",
     async ({ capped, version }) => {
