@@ -56,7 +56,12 @@ describe("source-owned outpost artifacts", () => {
     expect(OutpostArtifactManifests.solana.source.wireSysioRevision).toBe(
       "e8c1431359c33f1c63e085f38f39f903d531b077"
     )
-    expect(OutpostArtifactManifests.ethereum.source.clusterArchiveSha256).toBe(
+    const { source } = OutpostArtifactManifests.ethereum
+    if (!("clusterArchiveSha256" in source))
+      throw new Error(
+        "Registry verification requires an Ethereum release archive digest"
+      )
+    expect(source.clusterArchiveSha256).toBe(
       "99ebbfa35595854c043370c94d432a212875ea55c8a4a81c33de6b34c88e97e9"
     )
     expect(OutpostArtifactManifests.solana.source.handoffArchiveSha256).toBe(

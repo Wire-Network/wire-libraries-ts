@@ -7,7 +7,9 @@ import {
   zeroPadValue
 } from "ethers"
 
+import { BAR__factory as RetainedBar } from "@wireio/outpost-ethereum-artifacts-v0-4-3"
 import {
+  EthereumNodeOwnerClient,
   EthereumContractName,
   OutpostChainFamily,
   OutpostClient,
@@ -114,6 +116,18 @@ describe("EthereumOutpostClient", () => {
     expect(call.mock.calls.map(([request]) => request.blockTag)).toEqual([
       42, 42, 42, 42, 42
     ])
+  })
+
+  it("accepts the retained BAR without calling an absent tracking view", async () => {
+    const profile = createOutpostDeploymentProfileFixture(),
+      provider = createEthereumProviderFixture(profile),
+      bar = RetainedBar.connect(
+        profile.ethereum.contracts.BAR.address,
+        provider
+      ),
+      owners = new EthereumNodeOwnerClient(bar, provider)
+    expect(bar.interface.hasFunction("trackedNodeCommits")).toBe(false)
+    await expect(owners.trackedRegistrationEnabled()).resolves.toBe(false)
   })
 
   it("keeps existing Ethereum clients usable when BAR is not deployed", async () => {

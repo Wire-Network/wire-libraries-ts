@@ -6,7 +6,7 @@ test.each(["cjs", "esm"])(
   format => {
     const filename = resolve(__dirname, "quote-consumer.ts"),
       source = `
-    import { NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
+    import { EthereumContractName, EthereumNodeOwnerClient, NativePoolArtifactManifests, OutpostClient, type OutpostClientInput, type EthereumOutpostClient, type SolanaOutpostClient, type NativeDepositBudgetQuote } from "../../lib/${format}/index.js"
     import { AcquisitionRoute, quoteEthereumAcquisition, quoteSolanaAcquisition, createSolanaSalePricing, deriveLiqsolMint, SolanaQuoteWasmSpecifier, SolanaSaleRejected, type SolanaSaleSnapshot } from "../../lib/${format}/index.js"
     import type { PublicKey } from "@solana/web3.js"
     declare const tokenProgram: PublicKey
@@ -24,6 +24,9 @@ test.each(["cjs", "esm"])(
       .then(client => client.syndication.quoteDepositBudget(100n))
     common.then(quote => { const fee: bigint = quote.protocolFee; const budget: bigint = quote.budget })
     declare const ethereum: EthereumOutpostClient
+    const bar = ethereum.contract(EthereumContractName.BAR)
+    const owners = new EthereumNodeOwnerClient(bar, ethereum.provider)
+    const tracked: Promise<boolean> = owners.trackedRegistrationEnabled()
     declare const solana: SolanaOutpostClient
     const wasm: string = SolanaQuoteWasmSpecifier
     declare const poolAuthority: PublicKey

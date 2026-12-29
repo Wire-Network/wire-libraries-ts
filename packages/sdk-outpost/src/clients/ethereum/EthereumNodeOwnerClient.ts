@@ -1,4 +1,3 @@
-import type { BAR } from "@wireio/outpost-ethereum-artifacts"
 import { IERC1155__factory } from "@wireio/outpost-ethereum-artifacts"
 import { KeyType, type Name, type PublicKey } from "@wireio/sdk-core"
 import {
@@ -19,6 +18,7 @@ import {
 } from "ethers"
 import { match } from "ts-pattern"
 
+import type { EthereumContractMap } from "./Types.js"
 import { assertEthereumSigner } from "./Connection.js"
 
 const ConfirmationCount = 1,
@@ -150,7 +150,7 @@ export interface EthereumTrackedNodeCommit {
 export class EthereumNodeOwnerClient {
   /** Bind node-owner operations to a generated BAR contract. */
   constructor(
-    private readonly bar: BAR,
+    private readonly bar: EthereumContractMap["BAR"],
     private readonly connection: Provider | Signer
   ) {}
 

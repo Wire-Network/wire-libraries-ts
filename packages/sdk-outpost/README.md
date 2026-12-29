@@ -52,7 +52,13 @@ and ES module entrypoints with TypeScript declarations.
 
 For local `wire-platform` development, the repository pnpm hook links available
 sibling artifact-package outputs automatically. Run `pnpm install --lockfile=false`
-after building those outputs; otherwise the exact registry versions remain in use.
+after building those outputs. With no sibling builds the registry pins apply.
+For linked Ethereum bindings use the same ethers version as the producer.
+Different releases can give generated clients incompatible private types.
+Check `tsconfig.cjs.json` and `tsconfig.esm.json` and run the relevant client
+tests. Verify package versions, source revisions and archive hashes separately
+in a frozen installation outside the sibling workspace. A local development
+build cannot satisfy the release identity assertions.
 
 ## Supported surfaces
 
