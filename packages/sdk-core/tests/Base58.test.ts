@@ -1,6 +1,21 @@
 import { Base58 } from "@wireio/sdk-core/Base58"
 import { Bytes } from "@wireio/sdk-core/chain/Bytes"
 
+/**
+ * Characters outside the alphabet whose code units lie at or past the end of the
+ * 8-bit lookup table: the last 8-bit code (U+00FF), the first code past it, a BMP
+ * symbol, and an astral code point (a UTF-16 surrogate pair).
+ */
+const OutOfTableCharacters = ["\u00ff", "\u0100", "\u20ac", "\u{1f600}"]
+
+/** Assert `decode` throws an invalid-character error, not a checksum or range error. */
+function expectInvalidCharacter(decode: () => unknown) {
+  expect(decode).toThrow(Base58.DecodingError)
+  expect(decode).toThrow(
+    expect.objectContaining({ code: Base58.ErrorCode.E_INVALID })
+  )
+}
+
 describe("Base58", () => {
   describe("encode", () => {
     it("encodes bytes to base58 string", () => {
@@ -39,6 +54,63 @@ describe("Base58", () => {
           Base58.ErrorCode.E_INVALID
         )
       }
+    })
+
+    /**
+     * Regression: the lookup table held 255 entries, so any code unit of 255 or
+     * more read `undefined`, slipped past the `< 0` check, and decoded as bytes.
+     */
+    describe.each(OutOfTableCharacters)(
+      "rejects the out-of-table character %j",
+      character => {
+        const valid = Base58.encode(Bytes.from([0x01, 0x02, 0x03, 0x04])),
+          middle = valid.length >> 1,
+          malformed = `${valid.slice(0, middle)}${character}${valid.slice(middle + 1)}`
+
+        it("in a variable-length decode", () => {
+          expectInvalidCharacter(() => Base58.decode(malformed))
+        })
+
+        it("in a fixed-size decode", () => {
+          expectInvalidCharacter(() => Base58.decode(malformed, 4))
+        })
+
+        it("as the only character", () => {
+          expectInvalidCharacter(() => Base58.decode(character))
+          expectInvalidCharacter(() => Base58.decode(character, 1))
+        })
+
+        it("in a checked decode, before the checksum is compared", () => {
+          const checked = Base58.encodeCheck(Bytes.from([0x01, 0x02])),
+            ripemdChecked = Base58.encodeRipemd160Check(
+              Bytes.from([0x01, 0x02]),
+              "K1"
+            )
+
+          expectInvalidCharacter(() =>
+            Base58.decodeCheck(`${character}${checked.slice(1)}`)
+          )
+          expectInvalidCharacter(() =>
+            Base58.decodeRipemd160Check(
+              `${character}${ripemdChecked.slice(1)}`,
+              2,
+              "K1"
+            )
+          )
+        })
+
+        it("reports the offending character", () => {
+          expect(() => Base58.decode(malformed)).toThrow(
+            expect.objectContaining({ info: { char: malformed[middle] } })
+          )
+        })
+      }
+    )
+
+    it("still decodes every alphabet character", () => {
+      const alphabet =
+        "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+      expect(Base58.encode(Base58.decode(alphabet))).toBe(alphabet)
     })
   })
 

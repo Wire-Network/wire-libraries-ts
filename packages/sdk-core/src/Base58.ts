@@ -22,7 +22,11 @@ export namespace Base58 {
   }
 
   const chars = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-  const charMap = new Int16Array(0xff).fill(-1)
+  /** One `charMap` entry per 8-bit character code. */
+  const CharMapSize = 0x100
+  /** `charMap` value of a character outside the alphabet. */
+  const InvalidDigit = -1
+  const charMap = new Int16Array(CharMapSize).fill(InvalidDigit)
   for (let i = 0; i < 58; ++i) {
     charMap[chars.charCodeAt(i)] = i
   }
@@ -36,15 +40,7 @@ export namespace Base58 {
     const result = new Uint8Array(size)
 
     for (let i = 0; i < s.length; ++i) {
-      let carry = charMap[s.charCodeAt(i)]
-
-      if (carry < 0) {
-        throw new DecodingError(
-          "Invalid Base58 character encountered",
-          ErrorCode.E_INVALID,
-          { char: s[i] }
-        )
-      }
+      let carry = assertDigit(s, i)
 
       for (let j = 0; j < size; ++j) {
         const x = result[j] * 58 + carry
@@ -155,15 +151,7 @@ export namespace Base58 {
     const result: number[] = []
 
     for (let i = 0; i < s.length; ++i) {
-      let carry = charMap[s.charCodeAt(i)]
-
-      if (carry < 0) {
-        throw new DecodingError(
-          "Invalid Base58 character encountered",
-          ErrorCode.E_INVALID,
-          { char: s[i] }
-        )
-      }
+      let carry = assertDigit(s, i)
 
       for (let j = 0; j < result.length; ++j) {
         const x = result[j] * 58 + carry
@@ -186,6 +174,27 @@ export namespace Base58 {
 
     result.reverse()
     return Bytes.from(result)
+  }
+
+  /**
+   * Return the digit value of `s[index]`, throwing `E_INVALID` for any character outside the
+   * alphabet, including a code unit past the end of `charMap`.
+   *
+   * @internal
+   */
+  function assertDigit(s: string, index: number): number {
+    const code = s.charCodeAt(index),
+      digit = code < CharMapSize ? charMap[code] : InvalidDigit
+
+    if (digit === InvalidDigit) {
+      throw new DecodingError(
+        "Invalid Base58 character encountered",
+        ErrorCode.E_INVALID,
+        { char: s[index] }
+      )
+    }
+
+    return digit
   }
 
   /** @internal */
