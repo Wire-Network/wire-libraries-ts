@@ -403,11 +403,11 @@ mirrors the generated `quotedesynd` request/result using a supplied policy row;
 fees and net are exact strings. Capacity, wallet links and execution remain separate.
 See the [shared quote composition guide](https://github.com/Wire-Network/wire-libraries-ts/blob/master/packages/sdk-outpost/docs/swap-quotes.md).
 
-### Draft v4 swap orders
+### Native swap orders
 
 Use `contracts.sysio.swap.quoteSwapOrder` for an indicative ETH → SOL or SOL →
-ETH order. The draft
-[WIRE order](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.swap/sysio.swap.cpp#L334-L359)
+ETH order. The
+[WIRE order](https://github.com/Wire-Network/wire-sysio/blob/2b98a3347902/contracts/sysio.swap/sysio.swap.cpp#L455-L504)
 spends the entire first output in the second pool. The Hub's `quoteSwapRoute`
 has a different spending rule.
 
@@ -422,20 +422,34 @@ are `ETHEREUM` with `LIQETH` and `SOLANA` with `LIQSOL`. Verify the registered
 pair symbols, chain families and exact policy keys independently. The helper
 does no discovery, RPC or execution.
 
-- **ETH entry fixes the Wire spend.** The draft
-  [Ethereum gateway](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L536-L565)
-  checks only `minimumCredit` (`minCredit`) in nine-decimal gross shadow units.
+To spend only part of the projected release, pass an exact `input` such as
+`{ contract: "sysio.liq", quantity: "0.500000000 LIQSOL" }`. The issuer, symbol
+and precision must match the source pool. With a 0.600000000 LIQSOL credit
+and no release fee, the quote spends 0.500000000 and shows 0.100000000 LIQSOL
+as `remainder` on Wire. Omit `input` to spend the full projected net release.
+The quote rejects zero or underfunded spends.
+
+The [Sysio order](https://github.com/Wire-Network/wire-sysio/pull/962)
+separates custody from spend. Price acquisition separately. Both
+[origins](https://github.com/Wire-Network/wire-tools-ts/blob/7df72a9d/packages/flow-liq-swap-orders/README.md)
+compare staking with a pool purchase. Supply the projected syndicated LIQ
+and its custody receipt, excluding any unspent native budget. A source
+refund and a LIQ remainder belong to different accounts and units.
+
+- **ETH entry protects the Wire spend.** The
+  [Ethereum origin](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapOrigin.sol#L141-L175)
+  checks `minimumCredit` (`minCredit`) in nine-decimal gross shadow units.
   Use the higher of `minimumMint` rounded up to shadow units and the least
   gross credit that funds the quoted `input` after the release fee.
   At 5 bps, 999,999,999 gross units fund 999,500,000 net units. A 995,000,000
   floor would leave the order 4,997,500 units short.
-- This deliberately leaves little or no ETH entry tolerance. A higher deposit
-  fee that pushes credit below the floor reverts the deposit. Requote before
+- Spending the full net release leaves little or no ETH entry tolerance.
+  A deposit fee that pushes credit below the floor reverts the deposit. Requote before
   retrying. Increasing `upstreamSlippageBps` relaxes the return floor but
   cannot lower the funding requirement. At zero upstream tolerance the helper
   rejects a fractional-gwei mint because `grossCredit` rounds down.
-- `input` deducts the
-  [release fee](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1046-L1062)
+- The full gross credit incurs the
+  [release fee](https://github.com/Wire-Network/wire-sysio/blob/2b98a3347902/contracts/sysio.synd/src/sysio.synd.cpp#L1086)
   for a single tranche. With an unchanged rate, flooring fees on separate
   tranches can reduce the total fee. Pass distinct, verified net releases for
   the order to `getSwapOrderFundingShortfall(input, releases)`. Wait for zero
@@ -448,7 +462,7 @@ does no discovery, RPC or execution.
   pay a higher percentage fee without lowering the recipient's floor. Above
   burst the quote retains the estimated fee for diagnostics only. Recheck
   policy and capacity before using any proposed terms. The
-  [order return](https://github.com/Wire-Network/wire-sysio/blob/c18b5af4420e15e0889fff9b6969c8a6cc56742e/contracts/sysio.synd/src/sysio.synd.cpp#L1675-L1692)
+  [order return](https://github.com/Wire-Network/wire-sysio/blob/2b98a3347902/contracts/sysio.synd/src/sysio.synd.cpp#L1724-L1736)
   checks `minimumReturn` (`min_return`) again **after** the fee. Both the fee
   and return use destination shadow units.
 - Quote the destination sale separately for `expectedDelivery` and
@@ -457,10 +471,12 @@ does no discovery, RPC or execution.
   `quoteSwapOrderSettlement({ order, expectedNative, nativeAtMinimumReturn, settlementMargin })`
   in lamports or wei. It returns the native floor in those units, rounded up to
   whole gwei for the
-  [ETH filler](https://github.com/Wire-Network/wire-ethereum/blob/c01ae79b4ff183604bf42b44eece49bd1dac104e/contracts/outpost/SyndicationPool.sol#L741-L756).
-  The draft `min_native` field uses lamports or gwei. The optional margin
+  [ETH pool conversion](https://github.com/Wire-Network/wire-ethereum/blob/2aa7ab37/contracts/outpost/EthSwapSettlement.sol#L227-L265).
+  The `min_native` field uses lamports or gwei. The optional margin
   defaults to zero and requires that much extra net above the floor at both
-  sizes.
+  sizes. Settlement spends at most the approved LIQ cap and must still
+  meet the entire native minimum if less LIQ is available. Verify owner
+  permissions and balances separately. Later delivery stays with the holder.
 
 The mint and net LIQ floors use `upstreamSlippageBps` (default half the total
 rounded down) against their respective quotes. The final floor uses the one
