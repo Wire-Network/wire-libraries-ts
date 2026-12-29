@@ -116,7 +116,10 @@ other capabilities on a verified deployment.
 **Ethereum** — Supply the usual proxy, implementation and digest fields in
 `ethereum.contracts.LiqETHSplitParityPool`. The V4 token, manager and withdrawal
 queue must match the pool. Both methods read the contract view, linked
-addresses and pause flags at the returned block height.
+addresses and pause flags at the returned block height. Pass a numeric height
+as the second argument to either method to share a pricing block across reads.
+Omit it for a standalone quote at the observed head. For a combined quote,
+verify the hash at that height before and after pricing.
 
 ```ts
 const buy = await ethereum.nativePool.quoteNativeToLiq(budgetWei)

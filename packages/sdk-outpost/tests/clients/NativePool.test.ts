@@ -735,6 +735,21 @@ test("quotes against a new observation rather than a prior balance or rate", asy
   )
 })
 
+test("pins the sale and its readiness checks when the head advances", async () => {
+  const { create, call, provider } = ethereumFixture(),
+    pool = (await create()).nativePool
+  jest.mocked(provider.getBlockNumber).mockResolvedValue(72)
+  call.mockClear()
+  await expect(pool.quoteLiqToNative(90n, 71)).resolves.toMatchObject({
+    blockNumber: 71,
+    output: 82n
+  })
+  expect(call).toHaveBeenCalled()
+  expect(call.mock.calls.every(([tx]) => tx.blockTag === 71)).toBe(true)
+  await expect(pool.quoteNativeToLiq(100n, -1)).rejects.toThrow(RangeError)
+  await expect(pool.quoteLiqToNative(90n, 1.5)).rejects.toThrow(RangeError)
+})
+
 test("compares ETH receipts after the transfer allowance at one height", async () => {
   const { create, call, profile } = ethereumFixture(),
     client = await create(),
@@ -797,6 +812,25 @@ test("compares ETH receipts after the transfer allowance at one height", async (
   await expect(read()).rejects.toThrow("No eligible ETH")
   output = 4n
   await expect(read()).rejects.toThrow("No eligible ETH")
+  output = 105n
+  maximum = 200n
+  call.mockClear()
+  await expect(
+    quoteEthereumAcquisition(client, 100n, 72)
+  ).resolves.toMatchObject({
+    route: AcquisitionRoute.pool
+  })
+  expect(call).toHaveBeenCalled()
+  expect(call.mock.calls.every(([tx]) => tx.blockTag === 72)).toBe(true)
+  const native = client.nativePool
+  jest.spyOn(client, "nativePool", "get").mockReturnValue(native)
+  jest.spyOn(native, "quoteNativeToLiq").mockResolvedValueOnce({
+    blockNumber: 71,
+    output: 105n,
+    nativeRefund: 9n,
+    nativeToStaking: 0n,
+    liqMinted: 0n
+  })
   await expect(quoteEthereumAcquisition(client, 100n, 72)).rejects.toThrow(
     "block changed"
   )

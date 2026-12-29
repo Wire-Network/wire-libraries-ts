@@ -12,7 +12,7 @@ import type { EthereumContractMap } from "./Types.js"
 
 /** An exact-input pool view, in wei or liqETH atoms. No execution or gas estimate. */
 export interface EthereumNativePoolQuote {
-  /** Observed height for this price, contract links and both pause flags. */
+  /** Height shared by this price, contract links and both pause flags. */
   blockNumber: number
   /** Nominal output before recipient share rounding. */
   output: bigint
@@ -63,11 +63,17 @@ export class EthereumNativePoolClient {
 
   private async quoteAtBlock<T>(
     amount: bigint,
+    blockTag: number | undefined,
     read: (blockTag: number) => Promise<T>
   ) {
     if (typeof amount !== "bigint" || amount <= 0n || amount > MaxUint256)
       throw new Error("Pool input must be a positive uint256")
-    const blockNumber = await this.provider.getBlockNumber(),
+    if (
+      blockTag !== undefined &&
+      (!Number.isSafeInteger(blockTag) || blockTag < 0)
+    )
+      throw new RangeError("Invalid Ethereum pricing block")
+    const blockNumber = blockTag ?? (await this.provider.getBlockNumber()),
       [result] = await Promise.all([
         read(blockNumber),
         this.assertReady(blockNumber)
@@ -75,13 +81,16 @@ export class EthereumNativePoolClient {
     return { blockNumber, result }
   }
 
-  /** Buy the most liqETH the given ETH budget affords, including any refill. */
-  async quoteNativeToLiq(budget: bigint): Promise<EthereumNativePoolQuote> {
+  /** Price an ETH purchase at the supplied height or the observed head. */
+  async quoteNativeToLiq(
+    budget: bigint,
+    blockTag?: number
+  ): Promise<EthereumNativePoolQuote> {
     const {
       blockNumber,
       result: { tokenOut, plan }
-    } = await this.quoteAtBlock(budget, blockTag =>
-      this.pool.quoteBuyExactIn(budget, { blockTag })
+    } = await this.quoteAtBlock(budget, blockTag, height =>
+      this.pool.quoteBuyExactIn(budget, { blockTag: height })
     )
     if (tokenOut <= 0n || plan.cost <= 0n || plan.cost > budget)
       throw new Error("Invalid native pool purchase plan")
@@ -94,11 +103,15 @@ export class EthereumNativePoolClient {
     }
   }
 
-  /** Sell liqETH for ETH using the pool's assured-amount view. */
-  async quoteLiqToNative(amount: bigint): Promise<EthereumNativePoolQuote> {
+  /** Price a liqETH sale at the supplied height or the observed head. */
+  async quoteLiqToNative(
+    amount: bigint,
+    blockTag?: number
+  ): Promise<EthereumNativePoolQuote> {
     const { blockNumber, result: output } = await this.quoteAtBlock(
       amount,
-      blockTag => this.pool.quoteSellExactIn(amount, { blockTag })
+      blockTag,
+      height => this.pool.quoteSellExactIn(amount, { blockTag: height })
     )
     if (output <= 0n) throw new Error("Native pool sale has no output")
     return {

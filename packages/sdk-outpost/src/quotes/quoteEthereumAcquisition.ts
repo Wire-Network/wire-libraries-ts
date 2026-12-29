@@ -22,7 +22,7 @@ export async function quoteEthereumAcquisition(
     syndication.depositManager.minDeposit({ blockTag }),
     syndication.pool.maxSyndicationPerTransfer({ blockTag }),
     token.shareToToken(1n, { blockTag }),
-    nativePool.quoteNativeToLiq(budget)
+    nativePool.quoteNativeToLiq(budget, blockTag)
   ])
   if (pool.blockNumber !== blockTag)
     throw new Error("Ethereum acquisition block changed")
