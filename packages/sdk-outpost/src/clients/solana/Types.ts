@@ -5,7 +5,7 @@ import { SolanaProgramName } from "../../deployments/index.js"
 import type { LiqsolCore } from "@wireio/outpost-solana-artifacts"
 import type { LiqsolCore as LiqsolCoreV042 } from "@wireio/outpost-solana-artifacts-v0-4-2"
 import type { LiqsolCore as LiqsolCoreV050Preview1 } from "@wireio/outpost-solana-artifacts-v0-5-0-preview-1"
-import type { LiqsolCore as PoolCore } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+import type { LiqsolCore as PoolCore } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 
 /** Verified IDLs that support user-chosen withdrawal nonces. */
 type ConcurrentLiqsolCore = LiqsolCore | LiqsolCoreV050Preview1 | PoolCore

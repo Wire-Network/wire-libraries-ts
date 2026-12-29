@@ -16,4 +16,4 @@ export const NativePoolArtifactManifests = {
 } as const
 
 /** Resolve relative to the SDK package to load the matching Solana pricing module. */
-export const SolanaQuoteWasmSpecifier = `@wireio/outpost-solana-artifacts-v0-6-0-preview-2/${NativePoolArtifactManifests.solana.quoteHelper.path}`
+export const SolanaQuoteWasmSpecifier = `@wireio/outpost-solana-artifacts-v0-6-0-preview-3/${NativePoolArtifactManifests.solana.quoteHelper.path}`

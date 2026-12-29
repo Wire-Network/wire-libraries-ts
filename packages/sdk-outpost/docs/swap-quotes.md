@@ -59,7 +59,7 @@ All fields are `bigint` in the relevant native/LIQ base units:
 
 ETH verifies the manager's token at the pricing block. Pass `{ syndicate: true }`
 to check the custody pool at that block too. First mints pay no fee. For later
-mints the verified 0.5.2 and 0.6.0-preview.1 managers cap `procFee` at
+mints the verified 0.5.2 and 0.6.0-preview.2 managers cap `procFee` at
 `totalShares()` in wei. The 0.4.3 and 0.5.0-preview.1 managers charge the full fee.
 A budget that leaves no positive principal throws `NativeDepositRejected`.
 
@@ -104,8 +104,8 @@ The quote does not verify a deployed order endpoint or reserve capacity.
 
 ### Native pool quotes
 
-The [Ethereum](https://www.npmjs.com/package/@wireio/outpost-ethereum-artifacts/v/0.6.0-preview.1)
-and [Solana](https://www.npmjs.com/package/@wireio/outpost-solana-artifacts/v/0.6.0-preview.2)
+The [Ethereum](https://www.npmjs.com/package/@wireio/outpost-ethereum-artifacts/v/0.6.0-preview.2)
+and [Solana](https://www.npmjs.com/package/@wireio/outpost-solana-artifacts/v/0.6.0-preview.3)
 previews add optional pool clients to `OutpostClient.create`. Supply
 a trusted profile for the deployed build. Matching IDLs alone cannot verify
 `liqsol_core`. If the executable differs, use the deployment's artifact

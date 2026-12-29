@@ -2,7 +2,7 @@ import {
   type LiqSwapPoolSnapshot,
   LiqSwapQuoteError,
   type LiqSwapReserves
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 
 import {
   MaximumTokenAmount,

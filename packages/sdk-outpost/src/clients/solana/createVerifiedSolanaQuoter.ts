@@ -3,7 +3,7 @@ import { sha256 } from "ethers"
 import {
   createLiqSwapQuoter,
   type LiqSwapQuoter
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 
 import { NativePoolArtifactSuite } from "../../artifacts/Registry.js"
 

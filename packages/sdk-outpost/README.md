@@ -185,10 +185,15 @@ release; consumers continue to use the same `OutpostClient.create` facade.
 
 | Binding suite | Ethereum artifacts | Solana artifacts |
 | --- | --- | --- |
-| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.1` | `0.6.0-preview.2` |
+| [Native pool preview](docs/swap-quotes.md#native-pool-quotes) | `0.6.0-preview.2` | `0.6.0-preview.3` |
 | Devnet | `0.5.2` | `0.5.1` |
 | Retained Sandbox profile | `0.5.0-preview.1` | `0.5.0-preview.1` |
 | Testnet | `0.4.3` | `0.4.2` |
+
+The native preview also checks `EthSwapOrigin` and `EthSwapSettlement` when
+supplied in the Ethereum contract profile. Each proxy must match the selected
+producer ABI and runtime. This verifies identity only. Quoting never grants
+authority, submits orders or proves destination settlement.
 
 The preview is a binding pair, independent of the live networks. Access its
 digests through `NativePoolArtifactManifests`. The default

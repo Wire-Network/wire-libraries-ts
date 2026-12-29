@@ -19,7 +19,7 @@ import {
   type LiqSwap,
   type LiqsolCore,
   liqSwapIdl
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 
 import { decodeDepositPricing } from "./SolanaSyndicationClient.js"
 import { priceSolanaAcquisition } from "../../quotes/priceSolanaAcquisition.js"

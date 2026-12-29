@@ -2,7 +2,7 @@ import { getAddress, MaxUint256, type Provider } from "ethers"
 import {
   LiqETHSplitParityPool__factory,
   type LiqETHSplitParityPool
-} from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
+} from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2"
 
 import {
   NativePoolName,

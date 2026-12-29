@@ -7,6 +7,7 @@ import {
   type OutpostDeploymentProfile
 } from "../deployments/index.js"
 import {
+  isNativeEthereumContract,
   NativePoolArtifactSuite,
   outpostArtifactInterfaceMismatches,
   type OutpostArtifactSuite
@@ -57,10 +58,9 @@ export function assertEthereumRuntimeSuiteCompatibility(
   code: string,
   suite: OutpostArtifactSuite
 ): void {
-  const artifact =
-      contractName === NativePoolName.LiqETHSplitParityPool
-        ? NativePoolArtifactSuite.ethereum.manifest.contracts[contractName]
-        : suite.ethereum.manifest.contracts[contractName],
+  const artifact = isNativeEthereumContract(contractName)
+      ? NativePoolArtifactSuite.ethereum.manifest.contracts[contractName]
+      : suite.ethereum.manifest.contracts[contractName],
     runtimeReferences = [
       ...artifact.runtimeLinkReferences,
       ...artifact.runtimeImmutableReferences

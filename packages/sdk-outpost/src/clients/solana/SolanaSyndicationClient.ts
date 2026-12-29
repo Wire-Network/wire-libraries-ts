@@ -1,7 +1,7 @@
 import type {
   LiqDepositPricingInput,
   LiqSwapQuoter
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import {
   NativeDepositRejected,
   type NativeDepositBudgetQuote

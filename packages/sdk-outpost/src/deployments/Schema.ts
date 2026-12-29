@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import {
   EthereumContractName,
+  EthereumSwapEndpoint,
   NativePoolName,
   SolanaProgramName
 } from "./Types.js"
@@ -63,6 +64,10 @@ export const OutpostDeploymentProfileSchema = z
     ethereum: z.object({
       chainId: z.number().int().positive(),
       contracts: z.object({
+        [EthereumSwapEndpoint.EthSwapOrigin]:
+          EthereumContractDeploymentProfileSchema.optional(),
+        [EthereumSwapEndpoint.EthSwapSettlement]:
+          EthereumContractDeploymentProfileSchema.optional(),
         [NativePoolName.LiqETHSplitParityPool]:
           EthereumContractDeploymentProfileSchema.optional(),
         [EthereumContractName.WithdrawalQueue]:

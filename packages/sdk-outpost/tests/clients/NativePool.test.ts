@@ -19,14 +19,15 @@ import {
 } from "@solana/web3.js"
 import { getAddress, sha256, toBeHex, MaxUint256 } from "ethers"
 
-import { LiqETHSplitParityPool__factory } from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1"
-import { liqSwapIdl } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+import { LiqETHSplitParityPool__factory } from "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2"
+import { liqSwapIdl } from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import {
   createSolanaSalePricing,
   quoteSolanaAcquisition,
   quoteEthereumAcquisition,
   AcquisitionRoute,
   NativePoolArtifactManifests,
+  EthereumSwapEndpoint,
   NativePoolName,
   OutpostChainFamily,
   OutpostClient,
@@ -35,6 +36,7 @@ import {
   SolanaQuoteWasmSpecifier,
   type SolanaSaleSnapshot
 } from "@wireio/sdk-outpost"
+import { OutpostArtifactRegistry } from "@wireio/sdk-outpost/artifacts/Registry"
 
 import {
   createEthereumImplementationCode,
@@ -45,8 +47,8 @@ import {
 } from "../Fixtures.js"
 import { mockDepositPricing } from "./solana/PricingFixture.js"
 
-const EthereumPackage = "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-1",
-  SolanaPackage = "@wireio/outpost-solana-artifacts-v0-6-0-preview-2",
+const EthereumPackage = "@wireio/outpost-ethereum-artifacts-v0-6-0-preview-2",
+  SolanaPackage = "@wireio/outpost-solana-artifacts-v0-6-0-preview-3",
   { ethereum, solana } = NativePoolArtifactManifests,
   packageRequire = createRequire(__filename),
   readArtifact = (path: string) =>
@@ -139,6 +141,41 @@ function ethereumFixture() {
   })
   return { profile, provider, create, call, state }
 }
+
+test.each(Object.values(EthereumSwapEndpoint))(
+  "verifies the supplied %s ABI, proxy and implementation",
+  async name => {
+    const { profile, provider, create } = ethereumFixture(),
+      deployment = {
+        address: getAddress(toBeHex(903, 20)),
+        implementationAddress: getAddress(toBeHex(904, 20)),
+        abiSha256: ethereum.contracts[name].abiSha256,
+        implementationCodeSha256: sha256(
+          createEthereumImplementationCode(name, ethereum, EthereumPackage)
+        ).slice(2)
+      }
+    profile.ethereum.contracts[name] = deployment
+    expect(
+      parseOutpostDeploymentProfile(profile).ethereum.contracts[name]
+    ).toEqual(deployment)
+    await create()
+    expect(provider.getCode).toHaveBeenCalledWith(
+      deployment.implementationAddress,
+      71
+    )
+    const invalidDigest = "0".repeat(64)
+    profile.ethereum.contracts[name] = {
+      ...deployment,
+      implementationCodeSha256: invalidDigest
+    }
+    await expect(create()).rejects.toThrow("implementation code mismatch")
+    profile.ethereum.contracts[name] = { ...deployment, abiSha256: invalidDigest }
+    await expect(create()).rejects.toThrow(/ABI|artifact/)
+    const retained = createOutpostDeploymentProfileFixture()
+    retained.ethereum.contracts[name] = deployment
+    expect(OutpostArtifactRegistry.candidates(retained)).toEqual([])
+  }
+)
 
 function solanaFixture() {
   const profile = fixture(),

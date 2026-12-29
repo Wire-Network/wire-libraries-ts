@@ -14,7 +14,7 @@ import type { LiqsolCore as LiqsolCoreV042 } from "@wireio/outpost-solana-artifa
 import type {
   LiqSwapQuoter,
   LiqsolCore as PoolCore
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import { match } from "ts-pattern"
 
 import {

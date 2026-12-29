@@ -2,7 +2,7 @@ import {
   LiqSwapQuoteError,
   type LiqDepositPricingInput,
   type LiqSwapQuoter
-} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-2"
+} from "@wireio/outpost-solana-artifacts-v0-6-0-preview-3"
 import {
   MaximumTokenAmount as Max,
   MinimumPositiveAmount
