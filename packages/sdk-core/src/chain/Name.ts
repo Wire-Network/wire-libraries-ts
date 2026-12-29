@@ -72,6 +72,11 @@ export class Name implements ABISerializableObject {
     return this.value.equals(Name.from(other).value)
   }
 
+  /** Compare two names in the chain's order, by numeric value. */
+  static compare(a: Name, b: Name): number {
+    return a.value.value.cmp(b.value.value)
+  }
+
   /** Return string representation of this name. */
   toString() {
     return nameToString(this.value)

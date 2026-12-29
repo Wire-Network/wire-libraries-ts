@@ -3,9 +3,16 @@ import { match } from "ts-pattern"
 import { ABIDecoder } from "../serializer/Decoder.js"
 import { ABIEncoder } from "../serializer/Encoder.js"
 import { ABISerializableObject } from "../serializer/Serializable.js"
+import { VARUINT32_CONTINUATION_BIT } from "../serializer/Varuint.js"
 
 import { Base58 } from "../Base58.js"
-import { arrayToHex, hexToArray, isInstanceOf } from "../Utils.js"
+import {
+  arrayToHex,
+  compareBytes,
+  concatBytes,
+  hexToArray,
+  isInstanceOf
+} from "../Utils.js"
 
 import { Bytes } from "./Bytes.js"
 import { KeyType } from "./KeyType.js"
@@ -19,6 +26,9 @@ export interface PublicKeyFields {
 export type PublicKeyType = PublicKey | string | PublicKeyFields
 
 const ED_PUBLIC_KEY_LENGTH = 32
+
+/** Bytes of a WebAuthn key before its relying party ID: the compressed point and the user presence. */
+const WA_FIXED_LENGTH = 34
 
 export class PublicKey implements ABISerializableObject {
   static abiName = "public_key"
@@ -129,6 +139,32 @@ export class PublicKey implements ABISerializableObject {
         `ED public key must be ${ED_PUBLIC_KEY_LENGTH} bytes, got ${this.data.length}`
       )
     }
+  }
+
+  /**
+   * Compare two keys in the chain's order: by type, then by bytes. A WebAuthn key compares by point, user presence and
+   * relying party ID, without the length prefix of the ID.
+   */
+  static compare(a: PublicKey, b: PublicKey): number {
+    return (
+      KeyType.indexFor(a.type) - KeyType.indexFor(b.type) ||
+      compareBytes(a.comparableBytes(), b.comparableBytes())
+    )
+  }
+
+  /** The bytes that order this key among keys of its type. */
+  private comparableBytes(): Uint8Array {
+    const bytes = this.data.array
+    if (this.type !== KeyType.WA) {
+      return bytes
+    }
+    const lastPrefixByte = bytes.findIndex(
+      (byte, i) => i >= WA_FIXED_LENGTH && byte < VARUINT32_CONTINUATION_BIT
+    )
+    return concatBytes(
+      bytes.subarray(0, WA_FIXED_LENGTH),
+      bytes.subarray(lastPrefixByte + 1)
+    )
   }
 
   equals(other: PublicKeyType) {

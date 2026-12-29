@@ -42,6 +42,13 @@ export class PermissionLevel extends Struct {
     return permissionLevel
   }
 
+  /** Compare two permission levels in the chain's order, by actor and then by permission. */
+  static compare(a: PermissionLevel, b: PermissionLevel): number {
+    return (
+      Name.compare(a.actor, b.actor) || Name.compare(a.permission, b.permission)
+    )
+  }
+
   /** Return true if this permission level equals other. */
   equals(other: PermissionLevelType | string) {
     const otherPerm = PermissionLevel.from(other)
