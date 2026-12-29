@@ -404,6 +404,7 @@ export interface SysioBondApproveAction {
 /** sysio.bond::bond_config (type) */
 export interface SysioBondBondConfigType {
   hold_bps: number
+  exempt_min_increments: number
 }
 
 /** sysio.bond::bond_counters (type) */
@@ -549,6 +550,7 @@ export interface SysioBondRslvvalidAction {
 /** sysio.bond::setconfig (action) */
 export interface SysioBondSetconfigAction {
   hold_bps: number
+  exempt_min_increments: number
 }
 
 /** sysio.bond::sweepyield (action) */
@@ -4623,6 +4625,11 @@ export interface SysioSystemSubjExemptType {
   account: string
 }
 
+/** sysio.system::subj_removed (type) */
+export interface SysioSystemSubjRemovedType {
+  account: string
+}
+
 /** sysio.system::subjexempt_key (type) */
 export interface SysioSystemSubjexemptKeyType {
   account: string
@@ -4750,6 +4757,7 @@ export interface SysioSystemContract {
     limitauthchg: SysioSystemLimitAuthChangeType
     peerkeys: SysioSystemPeerKeyType
     subjexempt: SysioSystemSubjExemptType
+    subjremoved: SysioSystemSubjRemovedType
     trxpglobal: SysioSystemTrxPrioGlobalType
     trxpriority: SysioSystemTrxPrioType
   }
@@ -5762,6 +5770,7 @@ export const SysioContractDefinitions: {
       "limitauthchg",
       "peerkeys",
       "subjexempt",
+      "subjremoved",
       "trxpglobal",
       "trxpriority"
     ],
