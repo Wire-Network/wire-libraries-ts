@@ -30,6 +30,8 @@ test.each(["cjs", "esm"])(
     declare const solana: SolanaOutpostClient
     const wasm: string = SolanaQuoteWasmSpecifier
     declare const poolAuthority: PublicKey
+    declare const simulationFeePayer: PublicKey
+    declare const payoutOwner: PublicKey
     quoteEthereumAcquisition(ethereum, 100n, 12).then(result => {
       if (result.route === AcquisitionRoute.pool) {
         const receipt: bigint = result.expectedReceipt
@@ -39,11 +41,14 @@ test.each(["cjs", "esm"])(
         const principal: bigint = result.depositAmount
       }
     })
-    quoteSolanaAcquisition(solana, poolAuthority, 1000000n).then(({slot, quote}) => {
+    quoteSolanaAcquisition(solana, poolAuthority, 1000000n, simulationFeePayer).then(({slot, quote}) => {
       const debit: bigint = quote.nativeDebit
       const height: number = slot
     })
-    solana.readNativePoolSaleSnapshot(poolAuthority).then(reserves => {
+    const sale: Promise<SolanaSaleSnapshot> = solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner, simulationFeePayer)
+    const reservesOnly = solana.readNativePoolSaleSnapshot(poolAuthority)
+    const pricedSale: Promise<SolanaSaleSnapshot> = solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner)
+    solana.readNativePoolSaleSnapshot(poolAuthority, undefined, simulationFeePayer).then(reserves => {
       const balance: bigint = reserves.postYieldLiq
       const slot: number = reserves.slot
       // @ts-expect-error A pool read cannot establish the payout recipient's balance.

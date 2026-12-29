@@ -87,7 +87,9 @@ from the LIQ left on Wire. The pool fee is already reflected in the output.
   share value. A pool fee of `null` means the view embeds the charge. Check
   the block hash before and after the policy and pricing reads. An unavailable
   pool view fails closed, even when execution could fall back to staking.
-- `quoteSolanaAcquisition(client, authority, budget)` needs verified quote WASM.
+- `quoteSolanaAcquisition(client, authority, budget, simulationFeePayer)` needs
+  verified quote WASM. The authority identifies the pool. Supply the buyer's
+  public key or another account that can cover the simulated fee.
   One unsigned vault-claim simulation provides the pricing slot, fee history,
   stake reserve, supply, distribution shares, fee counters, rent and inventory.
   [Capacity](https://github.com/Wire-Network/wire-solana/blob/620852ac/programs/liq-swap/src/conversion.rs#L100-L147)
@@ -188,7 +190,11 @@ const order = quoteSwapOrder({
   slippageBps: 100
 })
 const priceSale = await createSolanaSalePricing(quoteWasm)
-const snapshot = await solana.readNativePoolSaleSnapshot(poolAuthority, payoutOwner)
+const snapshot = await solana.readNativePoolSaleSnapshot(
+  poolAuthority,
+  payoutOwner,
+  simulationFeePayer
+)
 const sale = priceSale(snapshot, order.expectedDelivery, order.minimumDelivery)
 const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 ```
@@ -196,15 +202,18 @@ const minimumLamports = quoteSwapOrderSettlement({ order, ...sale })
 For ETH → SOL, pass the trusted pool creator's public key to
 `readNativePoolSaleSnapshot`. The verified client derives custody addresses
 and simulates the vault's `claim_rewards` with signature verification off.
-The creator is the simulated fee payer, so its account must cover a simulation
-fee. Nothing is signed, broadcast or charged. A single RPC response supplies
-the pool state, vault, LP mint, post-claim liqSOL account and Rent sysvar.
+Pass a funded public key as the third argument. Omitting it uses the creator
+as payer. The vault cannot pay the fee. Both acquisition and sale simulations
+check payer funding. Nothing is signed, broadcast or charged.
+
+A single RPC response supplies the pool state, vault, LP mint, post-claim
+liqSOL account and Rent sysvar.
 If simulation fails, omit the leg. Never substitute an unsettled balance.
 Both sale sizes use the same reserves. Pass an existing payout owner to read
 its balance in the simulation. The simulated fee payer and vault are excluded.
 Missing, executable, non-system or imprecise accounts cannot establish headroom.
-Omit the owner for anonymous reserves only. Explicitly supplying zero lamports
-then models an empty wallet. Recheck actual headroom before settlement.
+For reserves alone, pass `undefined` as the second argument. Explicitly supplying
+zero lamports then models an empty wallet. Recheck headroom before settlement.
 
 For both directions, price expected and minimum LIQ independently against
 unchanged reserves. [Solana](https://github.com/Wire-Network/wire-solana/pull/643)

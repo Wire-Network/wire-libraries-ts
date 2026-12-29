@@ -124,19 +124,31 @@ export class SolanaOutpostClient {
       throw new Error("Deployment profile has no verified liqSwap program")
   }
 
-  /** Simulate the vault reward claim and observe sale reserves without signing or submitting. */
-  readNativePoolSaleSnapshot(
-    authority: PublicKey
-  ): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">>
-  /** Include an existing payout owner's lamports at the same simulation slot. */
+  /** Observe reserves without a recipient. The simulation fee payer defaults to the pool authority. */
   readNativePoolSaleSnapshot(
     authority: PublicKey,
-    recipient: PublicKey
+    recipient?: undefined,
+    simulationFeePayer?: PublicKey
+  ): Promise<Omit<SolanaSaleSnapshot, "recipientLamports">>
+  /** Include the payout owner's lamports at the same slot. Use a separate funded payer. */
+  readNativePoolSaleSnapshot(
+    authority: PublicKey,
+    recipient: PublicKey,
+    simulationFeePayer?: PublicKey
   ): Promise<SolanaSaleSnapshot>
   /** No signer or wallet approval is required for either read. */
-  readNativePoolSaleSnapshot(authority: PublicKey, recipient?: PublicKey) {
+  readNativePoolSaleSnapshot(
+    authority: PublicKey,
+    recipient?: PublicKey,
+    simulationFeePayer?: PublicKey
+  ) {
     this.assertNativePool()
-    return readNativePoolSaleSnapshot(this, authority, recipient)
+    return readNativePoolSaleSnapshot(
+      this,
+      authority,
+      recipient,
+      simulationFeePayer
+    )
   }
 
   /** Source-owned pricing on caller-supplied, post-yield balances from one slot. */

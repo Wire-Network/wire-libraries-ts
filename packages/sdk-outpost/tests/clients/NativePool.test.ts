@@ -202,7 +202,8 @@ const saleSnapshot = {
   expectedLiquid = 500_000_000n,
   minimumLiquid = 497_500_000n
 
-test("reads post-claim reserves in one unsigned simulation and rejects an incomplete or mismatched pool", async () => {
+/** Derive the pool from its creator independently of the simulation payer. */
+async function solanaPoolFixture() {
   const { create, profile } = solanaFixture(),
     client = await create(quoteWasm),
     authority = Keypair.generate().publicKey,
@@ -216,7 +217,31 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
     [vault, vaultBump] = PublicKey.findProgramAddressSync(
       [Buffer.from("native"), pool.toBuffer()],
       program
-    ),
+    )
+  return { client, authority, program, pool, bump, vault, vaultBump }
+}
+
+test("should reject a simulation payer that would change an observed balance", async () => {
+  const { client, authority, vault } = await solanaPoolFixture(),
+    payer = Keypair.generate().publicKey,
+    simulate = jest
+      .spyOn(client.provider.connection, "simulateTransaction")
+      .mockRejectedValue(new Error("Unexpected simulation"))
+  await expect(
+    quoteSolanaAcquisition(client, authority, expectedLiquid, vault)
+  ).rejects.toThrow("pool vault")
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, undefined, vault)
+  ).rejects.toThrow("pool vault")
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, payer, payer)
+  ).rejects.toThrow("simulation payer")
+  expect(simulate).not.toHaveBeenCalled()
+})
+
+test("should read post-claim reserves and price acquisition with a funded buyer when the creator lacks SOL", async () => {
+  const { client, authority, program, pool, bump, vault, vaultBump } =
+      await solanaPoolFixture(),
     { liqsolMint } = client.syndication.addresses(authority),
     coder = new BorshAccountsCoder(liqSwapIdl),
     state = await coder.encode("pool", {
@@ -294,6 +319,7 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
   })
   expect(simulate).toHaveBeenCalledTimes(1)
   const [transaction, options] = simulate.mock.calls[0]
+  expect(transaction.message.staticAccountKeys[0].equals(authority)).toBe(true)
   expect(
     transaction.signatures.every(bytes => bytes.every(byte => byte === 0))
   ).toBe(true)
@@ -407,13 +433,39 @@ test("reads post-claim reserves in one unsigned simulation and rejects an incomp
       holder,
       null
     ],
+    buyer = Keypair.generate().publicKey,
+    simulateWithBuyer = (result: SimulatedTransactionResponse["accounts"]) =>
+      simulate.mockImplementationOnce(async (transaction, options) => {
+        expect(options?.accounts?.addresses.slice(0, 2)).toEqual([
+          pool.toBase58(),
+          vault.toBase58()
+        ])
+        return {
+          context,
+          value: transaction.message.staticAccountKeys[0].equals(buyer)
+            ? { ...value, accounts: result }
+            : { ...value, err: "InsufficientFundsForFee", accounts: null }
+        }
+      }),
     acquire = (inputs = conversion, amount = 500_000_000n) => {
-      simulate.mockResolvedValueOnce({
-        context,
-        value: { ...value, accounts: [...accounts, ...inputs] }
-      })
-      return quoteSolanaAcquisition(client, authority, amount)
+      simulateWithBuyer([...accounts, ...inputs])
+      return quoteSolanaAcquisition(client, authority, amount, buyer)
     }
+  // Only the buyer can cover the fee. The creator still identifies the pool.
+  simulateWithBuyer(accounts)
+  await expect(read()).rejects.toThrow("InsufficientFundsForFee")
+  simulateWithBuyer([...accounts, ...conversion])
+  await expect(
+    quoteSolanaAcquisition(client, authority, expectedLiquid, authority)
+  ).rejects.toThrow("InsufficientFundsForFee")
+  simulateWithBuyer(accounts)
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, undefined, buyer)
+  ).resolves.toEqual(snapshot)
+  simulateWithBuyer([...accounts, owner])
+  await expect(
+    client.readNativePoolSaleSnapshot(authority, authority, buyer)
+  ).resolves.toEqual({ ...snapshot, recipientLamports: 42n })
   const openPool = accounts[0]
   accounts[0] = account(
     program,

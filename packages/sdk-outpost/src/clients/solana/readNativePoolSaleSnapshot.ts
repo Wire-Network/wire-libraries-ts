@@ -65,22 +65,33 @@ function vaultRent(data: Buffer): bigint {
 export async function readNativePoolSaleSnapshot(
   client: SolanaOutpostClient,
   authority: PublicKey,
-  recipient?: PublicKey
+  recipient?: PublicKey,
+  simulationFeePayer = authority
 ) {
-  const { snapshot } = await simulatePool(client, authority, recipient)
+  const { snapshot } = await simulatePool(
+    client,
+    authority,
+    simulationFeePayer,
+    recipient
+  )
   return snapshot
 }
 
-/** Compare ordinary staking with a pool purchase for a fresh account at one slot. */
+/**
+ * Compare staking and purchase for a fresh account at one slot.
+ * Supply a funded public key for the unsigned simulation, independent of pool identity.
+ */
 export async function quoteSolanaAcquisition(
   client: SolanaOutpostClient,
   authority: PublicKey,
-  budget: bigint
+  budget: bigint,
+  simulationFeePayer: PublicKey
 ) {
   const quoter = client.nativePool,
     { snapshot, conversion } = await simulatePool(
       client,
       authority,
+      simulationFeePayer,
       undefined,
       true
     )
@@ -92,9 +103,11 @@ export async function quoteSolanaAcquisition(
   }
 }
 
+/** Keep simulated fees out of the observed vault and recipient balances. */
 async function simulatePool(
   client: SolanaOutpostClient,
   authority: PublicKey,
+  simulationFeePayer: PublicKey,
   recipient?: PublicKey,
   buying = false
 ) {
@@ -102,8 +115,17 @@ async function simulatePool(
       client.profile.solana.programs[NativePoolName.liqSwap].address
     ),
     pool = solanaProgramAddress(program, PoolSeed, authority.toBuffer()),
-    vault = solanaProgramAddress(program, NativeVaultSeed, pool.toBuffer()),
-    shares = solanaProgramAddress(program, ShareMintSeed, pool.toBuffer()),
+    vault = solanaProgramAddress(program, NativeVaultSeed, pool.toBuffer())
+  if (!simulationFeePayer)
+    throw new Error("Missing Solana simulation fee payer")
+  if (simulationFeePayer.equals(vault))
+    throw new Error("The pool vault cannot be the simulation payer")
+  if (recipient?.equals(simulationFeePayer) || recipient?.equals(vault))
+    throw new Error(
+      "The recipient cannot be the simulation payer or pool vault"
+    )
+
+  const shares = solanaProgramAddress(program, ShareMintSeed, pool.toBuffer()),
     { syndication, provider } = client,
     core = syndication.program,
     {
@@ -148,9 +170,8 @@ async function simulatePool(
         systemProgram: SystemProgram.programId
       })
       .instruction(),
-    // A simulated fee debit must never reduce the observed native vault.
     message = new TransactionMessage({
-      payerKey: authority,
+      payerKey: simulationFeePayer,
       recentBlockhash: PublicKey.default.toBase58(),
       instructions: [claim]
     }),
@@ -170,14 +191,7 @@ async function simulatePool(
         EpochRewards
       ].map(String)
     )
-  if (recipient) {
-    // The simulated payer is debited fees and the vault is the payout source.
-    if (recipient.equals(authority) || recipient.equals(vault))
-      throw new Error(
-        "The recipient cannot be the simulation payer or pool vault"
-      )
-    addresses.push(recipient.toBase58())
-  }
+  if (recipient) addresses.push(recipient.toBase58())
   const { context, value } = await provider.connection.simulateTransaction(
     new VersionedTransaction(message.compileToV0Message()),
     {
