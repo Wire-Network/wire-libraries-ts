@@ -166,7 +166,7 @@ function orderMinimum(amount: bigint, tolerance: number, scale = 1n): bigint {
 }
 
 /**
- * Price the draft v4 order using a single release tranche and the full WIRE bridge.
+ * Price the native order using a single release tranche and the full WIRE bridge.
  * The caller separately checks registration, allowances, liquidity and actual credit.
  * This estimate creates no order, authorization or delivery guarantee.
  */
@@ -304,8 +304,8 @@ export function getSwapOrderFundingShortfall(
 }
 
 /**
- * Return the enforceable net native minimum in lamports or wei. The draft ETH
- * filler checks whole gwei. Reject a curve or precision step that cannot support
+ * Return the enforceable net native minimum in lamports or wei. The ETH pool
+ * settlement checks whole gwei. Reject a curve or precision step that cannot support
  * the original total budget and caller's margin at either quoted delivery size.
  */
 export function quoteSwapOrderSettlement(

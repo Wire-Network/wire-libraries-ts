@@ -131,6 +131,20 @@ describe("quoteSwapOrder", () => {
     ).toThrow(/net credit/)
   })
 
+  test("should keep a fixed SOL spend across a better release and reject a one-unit shortfall", () => {
+    const input = { contract: "sysio.liq", quantity: "0.999500000 LIQSOL" },
+      base = { ...reverseOptions(), input },
+      quoted = quoteSwapOrder(base),
+      better = quoteSwapOrder({ ...base, expectedMint: 1_000_002_000n })
+    expect(quoted.minimumCredit).toBe(999_999_999n)
+    expect(better.syndicationFee).toBe(500_001n)
+    expect(better.remainder.quantity).toBe("0.000001999 LIQSOL")
+    expect(better.second.output).toEqual(quoted.second.output)
+    expect(() =>
+      quoteSwapOrder({ ...base, expectedReceipt: quoted.minimumCredit - 1n })
+    ).toThrow(/net credit/)
+  })
+
   test.each([
     ["sysio.token", "0.500000000 LIQETH"],
     ["sysio.liq", "0.500000000 LIQSOL"],
