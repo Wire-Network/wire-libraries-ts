@@ -10,19 +10,21 @@ describe("Wire swap order fee benchmark v1", () => {
     expect(report).toContain("LIQSOL → LIQETH")
     const rows = report.split("\n"),
       rates = ["500 | 9.7500%", "100 | 1.9900%", "30 | 0.5991%"]
+    const modes = ["Full", "Fixed"]
     rates.forEach(rate => {
-      expect(rows.filter(line => line.startsWith(`| ${rate} |`))).toHaveLength(
-        4
-      )
+      modes.forEach(mode => {
+        const prefix = `| ${mode} | ${rate} |`
+        expect(rows.filter(line => line.startsWith(prefix))).toHaveLength(2)
+      })
     })
   })
 
   test("should isolate fee compounding from depth and preserve unspent source LIQ", () => {
     expect(report).toContain(
-      "500 | 9.7500% | 1.5305% | 0.199273824 | 0.000000000 | 0.499908407"
+      "Full | 500 | 9.7500% | 1.5305% | 0.199273824 | 0.000000000 | 0.499908407"
     )
     expect(report).toContain(
-      "500 | 9.7500% | 1.5026% | 5.129431510 | 0.000000000 | 0.490726523"
+      "Full | 500 | 9.7500% | 1.5026% | 5.129431510 | 0.000000000 | 0.490726523"
     )
     expect(report).toContain("0.190000000 | 0.009273824 | 0.476819101")
     expect(report).toContain("3.000000000 | 2.129431510 | 0.287934276")

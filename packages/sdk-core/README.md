@@ -487,18 +487,23 @@ deployed order support nor a reserved sale.
 
 #### Compare Wire pool fees offline
 
-From an installed Libraries checkout, run
-`pnpm --dir packages/sdk-core run bench:swap-fees`. It builds Core and prints
-Markdown. To save just the report, run
+Run `pnpm --dir packages/sdk-core run bench:swap-fees` from a Libraries
+checkout with dependencies installed. The benchmark builds Core and prints
+a Markdown report. It runs from source checkouts only. To save the report, run
 `node packages/sdk-core/lib/test-cjs/bench/SwapOrderFees.bench.js > swap-fees.md`
 afterward. Record the Git revision alongside the fixture version.
 
-The v1 fixture in `tests/bench/SwapOrderFees.bench.ts` holds the 30 December 2026
-Sandbox rehearsal receipts fixed and resets both pools for every quote. Each
-starts with 66.543341600 WIRE, paired with 25 LIQETH or 655.652128429 LIQSOL,
-with no pending yield. Spend the full single release (0.199273824 LIQETH or
-5.129431510 LIQSOL) or fix the input at 0.19 LIQETH or 3 LIQSOL. The zero
-release fee leaves no funding tolerance at full spend. Unspent LIQ stays on Wire.
+The v1 fixture uses the same sandbox receipts for each quote and resets both
+simulated pools. Each holds 66.543341600 WIRE, paired with 25 LIQETH or
+655.652128429 LIQSOL, with no pending yield.
+
+- **Full** spends the entire release (0.199273824 LIQETH or 5.129431510 LIQSOL).
+  Any smaller credit would leave the order underfunded.
+- **Fixed** spends 0.19 LIQETH or 3 LIQSOL. The rest stays on Wire.
+
+The gross minimum applies before the return charge. Net and net floor are in
+destination LIQ. For example, spending 3 LIQSOL at 500 bp per pool clears
+the 0.1 LIQETH gross minimum but leaves only 0.097272773 LIQETH net.
 
 | Fee per pool | Two fees at spot | First LIQSOL spend reaching 0.1 LIQETH gross |
 | ---: | ---: | ---: |

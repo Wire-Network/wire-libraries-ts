@@ -137,35 +137,37 @@ function compare(source: Side, destination: Side) {
       input = { ...base.pools[0].pool.pool1, quantity: source.fixed },
       scale = QuoteBasisPoints ** 2n,
       retained = (QuoteBasisPoints - BigInt(fee)) ** 2n,
-      feeOnly = percent(scale - retained, scale)
-    return [quoteSwapOrder(base), quoteSwapOrder({ ...base, input })].map(
-      order => {
-        const spend = Asset.from(order.input.quantity),
-          ideal =
-            BigInt(spend.units.toString()) * destination.reserve * retained,
-          actual = order.grossReturn * source.reserve * scale,
-          depth = percent(ideal - actual, ideal),
-          { fee: charge, net } = order.desyndication
-        return row(
-          fee,
-          feeOnly,
-          depth,
-          spend.quantity,
-          quantity(order.remainder),
-          quantity(order.first.output),
-          quantity(order.second.output),
-          Asset.formatUnits(charge, Precision),
-          Asset.formatUnits(net, Precision),
-          quantity(order.minimumReturn)
-        )
+      feeOnly = percent(scale - retained, scale),
+      quotes = {
+        Full: quoteSwapOrder(base),
+        Fixed: quoteSwapOrder({ ...base, input })
       }
-    )
+    return Object.entries(quotes).map(([mode, order]) => {
+      const spend = Asset.from(order.input.quantity),
+        ideal = BigInt(spend.units.toString()) * destination.reserve * retained,
+        actual = order.grossReturn * source.reserve * scale,
+        depth = percent(ideal - actual, ideal),
+        { fee: charge, net } = order.desyndication
+      return row(
+        mode,
+        fee,
+        feeOnly,
+        depth,
+        spend.quantity,
+        quantity(order.remainder),
+        quantity(order.first.output),
+        quantity(order.second.output),
+        Asset.formatUnits(charge, Precision),
+        Asset.formatUnits(net, Precision),
+        quantity(order.minimumReturn)
+      )
+    })
   })
   return [
     `## ${source.policy.token_code} → ${destination.policy.token_code}`,
     "",
-    "| bp/hop | Fee only | Depth | Spend | Retained | WIRE | Gross | Return fee | Net | Net floor |",
-    "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Mode | bp/hop | Fee only | Depth | Spend | Retained | WIRE | Gross | Return fee | Net | Net floor |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...rows
   ].join("\n")
 }
@@ -213,8 +215,9 @@ function boundary({ fee, minimumSpend }: (typeof Cases)[number]) {
 export function createSwapFeeReport(): string {
   return [
     "# Wire swap order fees · v1",
-    "Each rate shows full spend then fixed spend. Spend and retained are source LIQ.",
-    "Gross, return fee, net and net floor are destination LIQ. No native payout is modeled.",
+    "Full spends the entire release. Fixed leaves the unspent LIQ on Wire. Spend and retained are in source LIQ.",
+    "The gross minimum applies before the return charge. Gross, return fee, net and net floor are in destination LIQ.",
+    "These offline quotes use simulated reserves. They exclude live capacity checks and native payout.",
     "Fee only compounds both rates at spot. Depth includes rounding relative to that result.",
     `Each pool starts with ${WireReserve}. The LIQ sides hold ${Asset.formatUnits(Ethereum.reserve.toString(), Precision)} LIQETH and ${Asset.formatUnits(Solana.reserve.toString(), Precision)} LIQSOL.`,
     compare(Ethereum, Solana),

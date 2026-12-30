@@ -13,6 +13,7 @@
   },
   "files": [
     "lib",
+    "!lib/test-cjs/bench/**",
     "README.md",
     "docs/pool-pricing.md"
   ],
