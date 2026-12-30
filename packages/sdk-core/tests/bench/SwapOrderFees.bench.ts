@@ -230,5 +230,3 @@ export function createSwapFeeReport(): string {
     ].join("\n")
   ].join("\n\n")
 }
-
-if (require.main === module) process.stdout.write(`${createSwapFeeReport()}\n`)

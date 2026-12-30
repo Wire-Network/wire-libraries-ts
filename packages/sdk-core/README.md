@@ -490,7 +490,7 @@ deployed order support nor a reserved sale.
 Run `pnpm --dir packages/sdk-core run bench:swap-fees` from a Libraries
 checkout with dependencies installed. The benchmark builds Core and prints
 a Markdown report. It runs from source checkouts only. To save the report, run
-`node packages/sdk-core/lib/test-cjs/bench/SwapOrderFees.bench.js > swap-fees.md`
+`node scripts/bench-swap-fees.mjs > swap-fees.md`
 afterward. Record the Git revision alongside the fixture version.
 
 The v1 fixture uses the same sandbox receipts for each quote and resets both

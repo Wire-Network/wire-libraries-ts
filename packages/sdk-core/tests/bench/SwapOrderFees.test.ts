@@ -4,20 +4,39 @@ import { createSwapFeeReport } from "./SwapOrderFees.bench.js"
 describe("Wire swap order fee benchmark v1", () => {
   const report = createSwapFeeReport()
 
-  test("should replay both spend modes without carrying over trades", () => {
+  test("should replay the same report without carrying over trades", () => {
     expect(createSwapFeeReport()).toBe(report)
-    expect(report).toContain("LIQETH → LIQSOL")
-    expect(report).toContain("LIQSOL → LIQETH")
-    const rows = report.split("\n"),
-      rates = ["500 | 9.7500%", "100 | 1.9900%", "30 | 0.5991%"]
-    const modes = ["Full", "Fixed"]
-    rates.forEach(rate => {
-      modes.forEach(mode => {
-        const prefix = `| ${mode} | ${rate} |`
-        expect(rows.filter(line => line.startsWith(prefix))).toHaveLength(2)
-      })
-    })
   })
+
+  test.each([
+    ["LIQETH → LIQSOL", "0.199273824", "0.190000000", "0.009273824"],
+    ["LIQSOL → LIQETH", "5.129431510", "3.000000000", "2.129431510"]
+  ])(
+    "should show the full and fixed spends at every rate for %s",
+    (direction, full, fixed, retained) => {
+      const section = report.split(`## ${direction}\n`)[1].split("\n## ")[0],
+        rows = section
+          .trim()
+          .split("\n")
+          .slice(2)
+          .map(line => {
+            const [mode, rate, fee, , spend, left] = line
+              .slice(2, -2)
+              .split(" | ")
+            return [mode, rate, fee, spend, left]
+          })
+      expect(rows).toEqual(
+        [
+          ["500", "9.7500%"],
+          ["100", "1.9900%"],
+          ["30", "0.5991%"]
+        ].flatMap(([rate, fee]) => [
+          ["Full", rate, fee, full, "0.000000000"],
+          ["Fixed", rate, fee, fixed, retained]
+        ])
+      )
+    }
+  )
 
   test("should isolate fee compounding from depth and preserve unspent source LIQ", () => {
     expect(report).toContain(
