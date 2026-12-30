@@ -34,6 +34,7 @@
   "access": "public",
   "license": "FSL-1.1-Apache-2.0",
   "scripts": {
+    "bench:swap-fees": "tsc -b ../shared . && node lib/test-cjs/bench/SwapOrderFees.bench.js",
     "compile": "tsc -b tsconfig.json",
     "compile:watch": "tsc -b tsconfig.json -w",
     "typecheck:strict-null": "tsc -p tsconfig.strict-null.json",

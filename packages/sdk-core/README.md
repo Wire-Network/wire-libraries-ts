@@ -485,6 +485,41 @@ refuse unsupported minima. Confirm source and destination capacity, fresh
 pricing and actual delivery separately. These estimates establish neither
 deployed order support nor a reserved sale.
 
+#### Compare Wire pool fees offline
+
+From an installed Libraries checkout, run
+`pnpm --dir packages/sdk-core run bench:swap-fees`. It builds Core and prints
+Markdown. To save just the report, run
+`node packages/sdk-core/lib/test-cjs/bench/SwapOrderFees.bench.js > swap-fees.md`
+afterward. Record the Git revision alongside the fixture version.
+
+The v1 fixture in `tests/bench/SwapOrderFees.bench.ts` holds the 30 December 2026
+Sandbox rehearsal receipts fixed and resets both pools for every quote. Each
+starts with 66.543341600 WIRE, paired with 25 LIQETH or 655.652128429 LIQSOL,
+with no pending yield. Spend the full single release (0.199273824 LIQETH or
+5.129431510 LIQSOL) or fix the input at 0.19 LIQETH or 3 LIQSOL. The zero
+release fee leaves no funding tolerance at full spend. Unspent LIQ stays on Wire.
+
+| Fee per pool | Two fees at spot | First LIQSOL spend reaching 0.1 LIQETH gross |
+| ---: | ---: | ---: |
+| 500 bp | 9.7500% | 2.931271365 |
+| 100 bp | 1.9900% | 2.697768338 |
+| 30 bp | 0.5991% | 2.659789692 |
+
+These are test scenarios. The two fees at spot cost `1 − (1 − bp/10000)²`.
+Depth measures the additional shortfall relative to that fee-adjusted spot
+output, including [per-hop rounding](https://github.com/Wire-Network/wire-sysio/blob/2b98a3347902ad3600d9735609b2682d7f74f268/contracts/sysio.swap/sysio.swap.cpp#L513-L526).
+The percentages compound. The report truncates them to four decimal places.
+
+The fixture uses [Tools test settings](https://github.com/Wire-Network/wire-tools-ts/blob/7083cbaf989c69323579c205e697d14ed0e317e0/packages/cluster-tool/src/orchestration/steps/RegistrySteps.ts#L87-L133)
+for the 500 bp baseline and the return policy at all rates. The
+[gross minimum](https://github.com/Wire-Network/wire-sysio/blob/2b98a3347902ad3600d9735609b2682d7f74f268/contracts/sysio.synd/src/sysio.synd.cpp#L478-L497)
+is set to 0.1 LIQETH or 0.05 LIQSOL. Deduct 5 bp rounded down plus 0.005 LIQETH
+or 0.0001 LIQSOL. The net floor rounds 99.5% of that result up to a shadow atom
+(50 of the 100 bp tolerance allocated upstream). The benchmark checks the
+0.5 LIQSOL rejection and one atom on either side of each threshold above.
+It changes no settings and models no capacity, yield sales or native payout.
+
 ### Pool pricing and valuation
 
 `contracts.sysio.swap.getPoolValuation` derives spot rates, USD TVL and LP value
